@@ -4,6 +4,9 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import StudentRegistrationManagement from '@/components/StudentRegistrationManagement'
 import StudentsTableView from '@/components/StudentsTableView'
+import RolesManagement, { RolePicker } from '@/components/RolesManagement'
+import { useCurrentUser } from '@/lib/current-user'
+import { can, canAny, roleNames } from '@/lib/permissions'
 import Link from 'next/link'
 import { api } from '@/lib/api'
 import { mediaUrl } from '@/lib/format'
@@ -12,7 +15,7 @@ import { configuredAttendanceStatuses } from '@/lib/attendance'
 import { formatQuranRange } from '@/lib/quran'
 import { filterDestinationSheikhs, filterMoveStudents } from '@/lib/move-student'
 import { alphabetizeStudents, moveStudentWithinStatus, orderStudents } from '@/lib/student-order'
-import type { Circle, ExcusedPeriodInfo, ExcusedWeekdayInfo, QuranProgressEntry, QuranProgressRevision, QuranProgressTrendPoint, QuranRangeType, SheikhDeletionPreview, SheikhInfo, SheikhStudentDeletionResolution, StudentCategory, StudentGoal, StudentInfo, TahfizInvitation, UserInfo, WarningInfo, WarningRow, WhatsAppGroup } from '@/lib/types'
+import type { Circle, ExcusedPeriodInfo, ExcusedWeekdayInfo, QuranProgressEntry, QuranProgressRevision, QuranProgressTrendPoint, QuranRangeType, SheikhDeletionPreview, SheikhInfo, SheikhStudentDeletionResolution, StudentCategory, StudentGoal, StudentInfo, TahfizInvitation, TahfizRole, UserInfo, WarningInfo, WarningRow, WhatsAppGroup } from '@/lib/types'
 import AsyncState from '@/components/AsyncState'
 import StudentCustomFieldsEditor from '@/components/StudentCustomFieldsEditor'
 import { progressCategoryLabel } from '@/components/TahfizInitialSettingsFields'
@@ -489,8 +492,26 @@ function AddStudentModal({ sheikhId, sheikhName, onClose, onCreated }: { sheikhI
 
 // ─── User Modals ────────────────────────────────────────────────────────────
 
-function InviteUserModal({ sheikhs, onClose }: { sheikhs: SheikhInfo[]; onClose: () => void }) {
-  const [role, setRole] = useState<'admin' | 'sheikh'>('sheikh')
+function defaultRoleIds(roles: TahfizRole[], legacy: 'admin' | 'sheikh' | 'auditor' = 'sheikh') {
+  const match = roles.find(role => role.system_key === legacy)
+  return match ? [match.id] : []
+}
+
+function SheikhLinkSelect({ sheikhs, value, onChange }: { sheikhs: SheikhInfo[]; value: number | null; onChange: (value: number | null) => void }) {
+  return (
+    <label className="block text-sm font-medium text-deep-700">
+      ربط بشيخ (اختياري)
+      <select value={value || ''} onChange={event => onChange(event.target.value ? Number(event.target.value) : null)} className="surface-field mt-1.5 w-full rounded-xl px-4 py-2.5">
+        <option value="">بدون ربط</option>
+        {sheikhs.map(sheikh => <option key={sheikh.id} value={sheikh.id}>{sheikh.name}</option>)}
+      </select>
+      <span className="mt-1 block text-xs font-normal leading-5 text-deep-500">العضو المرتبط بشيخ يرى طلاب هذا الشيخ فقط، ما لم يملك صلاحية «عرض الطلاب».</span>
+    </label>
+  )
+}
+
+function InviteUserModal({ sheikhs, roles, onClose }: { sheikhs: SheikhInfo[]; roles: TahfizRole[]; onClose: () => void }) {
+  const [roleIds, setRoleIds] = useState<number[]>(() => defaultRoleIds(roles))
   const [sheikhId, setSheikhId] = useState<number | null>(null)
   const [invitations, setInvitations] = useState<TahfizInvitation[]>([])
   const [createdLink, setCreatedLink] = useState('')
@@ -512,7 +533,8 @@ function InviteUserModal({ sheikhs, onClose }: { sheikhs: SheikhInfo[]; onClose:
     setError('')
     setCopied(false)
     try {
-      const invitation = await api.createInvitation(role, role === 'sheikh' ? sheikhId : null, 48)
+      if (roleIds.length === 0) { setError('اختر دورًا واحدًا على الأقل'); return }
+      const invitation = await api.createInvitation(roleIds, sheikhId, 48)
       setCreatedLink(`${window.location.origin}${invitation.path}`)
       await loadInvitations()
     } catch (err: any) {
@@ -548,23 +570,9 @@ function InviteUserModal({ sheikhs, onClose }: { sheikhs: SheikhInfo[]; onClose:
         <p className="rounded-xl bg-cyan-50/70 p-3 text-xs leading-5 text-blue-900 dark:bg-cyan-900/25 dark:text-blue-100">
           الرابط صالح لمدة 48 ساعة ويُستخدم مرة واحدة فقط. يجب على المستلم تسجيل الدخول قبل قبوله.
         </p>
-        <label className="block text-sm font-medium text-deep-700">
-          الصلاحية
-          <select value={role} onChange={event => setRole(event.target.value as 'admin' | 'sheikh')} className="surface-field mt-1.5 w-full rounded-xl px-4 py-2.5">
-            <option value="sheikh">مستخدم / شيخ</option>
-            <option value="admin">مدير التحفيظ</option>
-          </select>
-        </label>
-        {role === 'sheikh' && (
-          <label className="block text-sm font-medium text-deep-700">
-            ربط بشيخ محدد (اختياري)
-            <select value={sheikhId || ''} onChange={event => setSheikhId(event.target.value ? Number(event.target.value) : null)} className="surface-field mt-1.5 w-full rounded-xl px-4 py-2.5">
-              <option value="">بدون ربط</option>
-              {sheikhs.map(sheikh => <option key={sheikh.id} value={sheikh.id}>{sheikh.name}</option>)}
-            </select>
-          </label>
-        )}
-        <button type="submit" disabled={loading} className="water-btn w-full rounded-xl px-4 py-3 font-semibold text-white disabled:opacity-50">
+        <RolePicker roles={roles} value={roleIds} onChange={setRoleIds} />
+        <SheikhLinkSelect sheikhs={sheikhs} value={sheikhId} onChange={setSheikhId} />
+        <button type="submit" disabled={loading || roleIds.length === 0} className="water-btn w-full rounded-xl px-4 py-3 font-semibold text-white disabled:opacity-50">
           {loading ? 'جاري الإنشاء...' : 'إنشاء رابط وحيد الاستخدام'}
         </button>
       </form>
@@ -585,7 +593,7 @@ function InviteUserModal({ sheikhs, onClose }: { sheikhs: SheikhInfo[]; onClose:
           ) : invitations.filter(invitation => invitation.status === 'active').map(invitation => (
             <div key={invitation.id} className="flex items-center justify-between gap-3 rounded-xl border border-water-200 px-3 py-2 text-xs">
               <span>
-                {invitation.role === 'admin' ? 'مدير' : 'مستخدم / شيخ'}
+                {roleNames(invitation)}
                 {invitation.sheikh_name ? ` · ${invitation.sheikh_name}` : ''}
               </span>
               <button type="button" onClick={() => revoke(invitation)} disabled={loading} className="font-semibold text-red-500 disabled:opacity-50">إلغاء</button>
@@ -597,21 +605,22 @@ function InviteUserModal({ sheikhs, onClose }: { sheikhs: SheikhInfo[]; onClose:
   )
 }
 
-function AddUserModal({ sheikhs, onClose, onCreated }: { sheikhs: SheikhInfo[]; onClose: () => void; onCreated: () => void }) {
+function AddUserModal({ sheikhs, roles, onClose, onCreated }: { sheikhs: SheikhInfo[]; roles: TahfizRole[]; onClose: () => void; onCreated: () => void }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState<'sheikh' | 'admin' | 'auditor'>('sheikh')
-  const [sheikhId, setSheikhId] = useState<number | ''>('')
+  const [roleIds, setRoleIds] = useState<number[]>(() => defaultRoleIds(roles))
+  const [sheikhId, setSheikhId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!username || !password) return
+    if (roleIds.length === 0) { setError('اختر دورًا واحدًا على الأقل'); return }
     setLoading(true)
     setError('')
     try {
-      await api.createUser(username, password, role, sheikhId || undefined)
+      await api.createUser(username, password, roleIds, sheikhId)
       onCreated()
     } catch (err: any) {
       setError(err.message || 'فشل الإضافة')
@@ -626,31 +635,25 @@ function AddUserModal({ sheikhs, onClose, onCreated }: { sheikhs: SheikhInfo[]; 
       <form onSubmit={handleSubmit} className="space-y-4">
         <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="اسم المستخدم" required className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400" />
         <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="كلمة المرور" required className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400" />
-        <select value={role} onChange={(e) => setRole(e.target.value as typeof role)} className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400">
-          <option value="sheikh">شيخ</option>
-          <option value="admin">مدير</option>
-          <option value="auditor">مراجع مالي — القسم المالي فقط</option>
-        </select>
-        {role === 'sheikh' && (
-          <select value={sheikhId} onChange={(e) => setSheikhId(e.target.value ? Number(e.target.value) : '')} className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400">
-            <option value="">-- اختر شيخاً --</option>
-            {sheikhs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        )}
+        <RolePicker roles={roles} value={roleIds} onChange={setRoleIds} />
+        <SheikhLinkSelect sheikhs={sheikhs} value={sheikhId} onChange={setSheikhId} />
         <div className="flex gap-3 pt-2">
           <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 water-btn-outline rounded-xl text-sm">إلغاء</button>
-          <button type="submit" disabled={loading} className="flex-1 px-4 py-2.5 water-btn text-white rounded-xl text-sm font-medium disabled:opacity-50">{loading ? 'جاري...' : 'إضافة'}</button>
+          <button type="submit" disabled={loading || roleIds.length === 0} className="flex-1 px-4 py-2.5 water-btn text-white rounded-xl text-sm font-medium disabled:opacity-50">{loading ? 'جاري...' : 'إضافة'}</button>
         </div>
       </form>
     </Modal>
   )
 }
 
-function EditUserModal({ user, sheikhs, onClose, onUpdated }: { user: UserInfo; sheikhs: SheikhInfo[]; onClose: () => void; onUpdated: () => void }) {
+function EditUserModal({ user, sheikhs, roles, onClose, onUpdated }: { user: UserInfo; sheikhs: SheikhInfo[]; roles: TahfizRole[]; onClose: () => void; onUpdated: () => void }) {
+  const me = useCurrentUser()
+  const isSelf = me?.id === user.id
+  const initialRoleIds = user.roles?.length ? user.roles.map(role => role.id) : defaultRoleIds(roles, user.role)
   const [username, setUsername] = useState(user.username)
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState(user.role)
-  const [sheikhId, setSheikhId] = useState<number | ''>(user.sheikh_id || '')
+  const [roleIds, setRoleIds] = useState<number[]>(initialRoleIds)
+  const [sheikhId, setSheikhId] = useState<number | null>(user.sheikh_id || null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -662,7 +665,11 @@ function EditUserModal({ user, sheikhs, onClose, onUpdated }: { user: UserInfo; 
     try {
       const data: Record<string, unknown> = { username }
       if (password) data.password = password
-      data.role = role
+      const rolesChanged = [...roleIds].sort().join(',') !== [...initialRoleIds].sort().join(',')
+      if (rolesChanged) {
+        if (roleIds.length === 0) { setError('اختر دورًا واحدًا على الأقل'); setLoading(false); return }
+        data.role_ids = roleIds
+      }
       data.sheikh_id = sheikhId || null
       await api.updateUser(user.id, data)
       onUpdated()
@@ -679,15 +686,10 @@ function EditUserModal({ user, sheikhs, onClose, onUpdated }: { user: UserInfo; 
       <form onSubmit={handleSubmit} className="space-y-4">
         <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="اسم المستخدم" required className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400" />
         <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="كلمة المرور (اتركه فارغاً إذا لم ترد تغييره)" className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400" />
-        <select value={role} onChange={(e) => setRole(e.target.value as typeof role)} className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400">
-          <option value="sheikh">شيخ</option>
-          <option value="admin">مدير</option>
-          <option value="auditor">مراجع مالي — القسم المالي فقط</option>
-        </select>
-        {role === 'sheikh' && <select value={sheikhId} onChange={(e) => setSheikhId(e.target.value ? Number(e.target.value) : '')} className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400">
-          <option value="">-- اختر شيخاً --</option>
-          {sheikhs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>}
+        <RolePicker roles={roles} value={roleIds} onChange={setRoleIds} disabled={isSelf} />
+        {isSelf && <p className="-mt-2 text-xs text-deep-500">لا يمكنك تغيير أدوارك بنفسك.</p>}
+        {user.is_owner && <p className="-mt-2 text-xs text-deep-500">مالك التحفيظ يبقى مديرًا دائمًا.</p>}
+        <SheikhLinkSelect sheikhs={sheikhs} value={sheikhId} onChange={setSheikhId} />
         <div className="flex gap-3 pt-2">
           <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 water-btn-outline rounded-xl text-sm">إلغاء</button>
           <button type="submit" disabled={loading} className="flex-1 px-4 py-2.5 water-btn text-white rounded-xl text-sm font-medium disabled:opacity-50">{loading ? 'جاري...' : 'حفظ'}</button>
@@ -1301,6 +1303,7 @@ function StudentStatusTabs({
   onDeleteStudent,
   onReorder,
   onZoomPic,
+  canManage = true,
 }: {
   students: StudentInfo[]
   sheikhName: string
@@ -1311,6 +1314,7 @@ function StudentStatusTabs({
   onDeleteStudent: (id: number) => void
   onReorder: (sheikhId: number, studentId: number, direction: -1 | 1) => void
   onZoomPic?: (url: string) => void
+  canManage?: boolean
 }) {
   const [openTab, setOpenTab] = useState('مقيد')
 
@@ -1364,7 +1368,7 @@ function StudentStatusTabs({
                       <span className="text-deep-800">{s.name}</span>
                     </button>
                   </div>
-                  <div className="flex items-center gap-2">
+                  {canManage && <div className="flex items-center gap-2">
                     <span className="inline-flex gap-1" aria-label={`ترتيب ${s.name}`}>
                       <button type="button" disabled={index === 0} onClick={() => onReorder(sheikhId, s.id, -1)} aria-label={`تحريك ${s.name} لأعلى`} className="rounded border border-water-200 px-2 py-1 text-xs text-blue-700 disabled:cursor-not-allowed disabled:opacity-30">↑</button>
                       <button type="button" disabled={index === rows.length - 1} onClick={() => onReorder(sheikhId, s.id, 1)} aria-label={`تحريك ${s.name} لأسفل`} className="rounded border border-water-200 px-2 py-1 text-xs text-blue-700 disabled:cursor-not-allowed disabled:opacity-30">↓</button>
@@ -1372,7 +1376,7 @@ function StudentStatusTabs({
                     <button onClick={() => onEditStudent(s)} className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition">تعديل</button>
                     <button onClick={() => onMoveStudent(s)} className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition">نقل</button>
                     <button onClick={() => onDeleteStudent(s.id)} className="text-xs text-red-400 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 transition">حذف</button>
-                  </div>
+                  </div>}
                 </div>
               ))}
             </div>
@@ -1530,17 +1534,38 @@ function WarningsTab({ sheikhs }: { sheikhs: SheikhInfo[] }) {
 
 // ─── Main Page ──────────────────────────────────────────────────────────────
 
+type ManageTab = 'sheikhs' | 'users' | 'roles' | 'circles' | 'warnings' | 'registration'
+
 function ManageContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
+  const me = useCurrentUser()
+  const canViewStudents = can(me, 'students.view')
+  const canManageStudents = can(me, 'students.manage')
+  const canManageStaff = can(me, 'staff.manage')
+  const canManageRegistration = can(me, 'registration.manage')
+  const canSeeSheikhsTab = canViewStudents || canManageStaff
+  const canManageSettings = can(me, 'settings.manage')
+  const tahfizId = me?.tahfiz_id || me?.tahfiz?.id || 0
+  const tahfizName = me?.tahfiz?.name || ''
   const [sheikhs, setSheikhs] = useState<(SheikhInfo & { students: StudentInfo[] })[]>([])
   const [circles, setCircles] = useState<Circle[]>([])
   const [users, setUsers] = useState<UserInfo[]>([])
-  const [activeTab, setActiveTab] = useState<'sheikhs' | 'users' | 'circles' | 'warnings' | 'registration'>('sheikhs')
+  const [roles, setRoles] = useState<TahfizRole[]>([])
+  const tabs = ([
+    { key: 'sheikhs', label: 'الشيوخ والطلاب', allowed: canSeeSheikhsTab },
+    { key: 'users', label: 'المستخدمين', allowed: canManageStaff },
+    { key: 'roles', label: 'الأدوار', allowed: canManageStaff },
+    { key: 'warnings', label: 'الإنذارات', allowed: canViewStudents },
+    { key: 'registration', label: 'تسجيل الطلاب', allowed: canManageRegistration },
+  ] as { key: ManageTab; label: string; allowed: boolean }[]).filter(tab => tab.allowed)
+  const tabKeys = tabs.map(tab => tab.key).join(',')
+  const [activeTab, setActiveTab] = useState<ManageTab>('sheikhs')
   useEffect(() => {
-    const section = searchParams.get('section')
-    setActiveTab(section === 'registration' || section === 'users' || section === 'warnings' ? section : 'sheikhs')
-  }, [searchParams])
+    const section = searchParams.get('section') as ManageTab | null
+    const allowed = tabKeys.split(',') as ManageTab[]
+    setActiveTab(section && allowed.includes(section) ? section : allowed[0] || 'sheikhs')
+  }, [searchParams, tabKeys])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [expandedSheikhs, setExpandedSheikhs] = useState<Set<number>>(new Set())
@@ -1559,11 +1584,8 @@ function ManageContent() {
   }
 
   useEffect(() => {
-    const u = JSON.parse(localStorage.getItem('user') || '{}')
-    if (u.role !== 'admin' && u.role !== 'super_admin') {
-      router.replace('/dashboard')
-    }
-  }, [router])
+    if (me && !canAny(me, 'students.view', 'staff.manage', 'registration.manage', 'halaqat.manage')) router.replace('/dashboard')
+  }, [me, router])
 
   const toggleSheikh = (id: number) => {
     setExpandedSheikhs((prev) => {
@@ -1599,11 +1621,13 @@ function ManageContent() {
     if (!background) setLoading(true)
     setLoadError('')
     try {
-      const [sheikhsData, tahfizSettings, usersData, studentsData] = await Promise.all([
-        api.getSheikhs(),
-        api.getTahfizSettings(),
-        api.getUsers(),
-        api.getStudents(),
+      const [sheikhsData, tahfizSettings, usersData, studentsData, rolesData] = await Promise.all([
+        canSeeSheikhsTab || canManageRegistration ? api.getSheikhs() : Promise.resolve([] as SheikhInfo[]),
+        // Only the tahfiz id/name is needed here; settings stay private to settings managers.
+        canManageSettings ? api.getTahfizSettings() : Promise.resolve({ id: tahfizId, name: tahfizName } as Circle),
+        canManageStaff ? api.getUsers() : Promise.resolve([] as UserInfo[]),
+        canViewStudents ? api.getStudents() : Promise.resolve([] as StudentInfo[]),
+        canManageStaff ? api.getRoles() : Promise.resolve([] as TahfizRole[]),
       ])
       const studentsBySheikh = new Map<number, StudentInfo[]>()
       ;(studentsData as StudentInfo[]).forEach((student) => {
@@ -1620,12 +1644,13 @@ function ManageContent() {
       setAllStudents(studentsData as StudentInfo[])
       setCircles([tahfizSettings])
       setUsers(usersData)
+      setRoles(rolesData)
     } catch (err: any) {
       setLoadError(err.message || 'تعذر تحميل بيانات الإدارة')
     } finally {
       if (!background) setLoading(false)
     }
-  }, [])
+  }, [canSeeSheikhsTab, canManageRegistration, canManageStaff, canViewStudents, canManageSettings, tahfizId, tahfizName])
 
   useEffect(() => { load() }, [load])
 
@@ -1704,20 +1729,13 @@ function ManageContent() {
     }))
     .filter(sheikh => !normalizedStudentSearch || sheikh.students.length > 0)
 
-  const tabs = [
-    { key: 'sheikhs', label: 'الشيوخ والطلاب' },
-    { key: 'users', label: 'المستخدمين' },
-    { key: 'warnings', label: 'الإنذارات' },
-    { key: 'registration', label: 'تسجيل الطلاب' },
-  ] as const
-
   return (
     <div>
       <h1 className="text-2xl font-bold text-deep-800 mb-1">الإدارة</h1>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-deep-500 text-sm">إجمالي الطلاب المقيدين: {sheikhs.reduce((sum, s) => sum + s.students.filter((st) => st.status === 'مقيد').length, 0)}</p>
         <div className="flex flex-wrap gap-2">
-          <Link href="/audit-log" className="water-btn-outline inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold"><Icon name="audit" className="h-4 w-4" /> سجل التدقيق</Link>
+          {can(me, 'audit.view') && <Link href="/audit-log" className="water-btn-outline inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold"><Icon name="audit" className="h-4 w-4" /> سجل التدقيق</Link>}
         </div>
       </div>
 
@@ -1738,10 +1756,11 @@ function ManageContent() {
         ))}
       </div>
 
-      {activeTab === 'registration' && <StudentRegistrationManagement />}
+      {activeTab === 'registration' && canManageRegistration && <StudentRegistrationManagement />}
+      {activeTab === 'roles' && canManageStaff && <RolesManagement />}
 
       {/* ─── Sheikhs & Students Tab ─────────────────────────────────────── */}
-      {activeTab === 'sheikhs' && (
+      {activeTab === 'sheikhs' && canSeeSheikhsTab && (
         <div>
           <div role="tablist" aria-label="طريقة عرض الطلاب" className="mb-4 inline-flex rounded-xl border border-water-200/60 bg-water-100/30 p-1">
             {([['sheikh', 'حسب الشيخ'], ['table', 'جدول']] as const).map(([key, label]) => (
@@ -1766,6 +1785,7 @@ function ManageContent() {
               onMoveStudent={(s) => { setMoveStudentId(s.id); setShowMoveStudent(true) }}
               onDeleteStudent={handleDeleteStudent}
               onZoomPic={(url) => setPreviewPic(url)}
+              canManage={canManageStudents}
             />
           )}
 
@@ -1780,9 +1800,9 @@ function ManageContent() {
               {allExpanded ? 'طي الكل' : 'فتح الكل'}
             </button>
             <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={resettingStudentOrder || sheikhs.every(sheikh => sheikh.students.length === 0)} onClick={() => void resetStudentOrderAlphabetically()} className="water-btn-outline px-4 py-2 rounded-xl text-sm disabled:opacity-50">{resettingStudentOrder ? 'جاري الترتيب...' : 'ترتيب الطلاب أبجديًا'}</button>
-              <button onClick={() => { setMoveStudentId(null); setShowMoveStudent(true) }} className="water-btn-outline px-4 py-2 rounded-xl text-sm">نقل طالب</button>
-              <button onClick={() => setShowAddSheikh(true)} className="water-btn text-white px-4 py-2 rounded-xl text-sm">+ إضافة شيخ</button>
+              {canManageStudents && <button type="button" disabled={resettingStudentOrder || sheikhs.every(sheikh => sheikh.students.length === 0)} onClick={() => void resetStudentOrderAlphabetically()} className="water-btn-outline px-4 py-2 rounded-xl text-sm disabled:opacity-50">{resettingStudentOrder ? 'جاري الترتيب...' : 'ترتيب الطلاب أبجديًا'}</button>}
+              {canManageStudents && <button onClick={() => { setMoveStudentId(null); setShowMoveStudent(true) }} className="water-btn-outline px-4 py-2 rounded-xl text-sm">نقل طالب</button>}
+              {canManageStaff && <button onClick={() => setShowAddSheikh(true)} className="water-btn text-white px-4 py-2 rounded-xl text-sm">+ إضافة شيخ</button>}
             </div>
           </div>
 
@@ -1790,7 +1810,7 @@ function ManageContent() {
             <div className="glass-card rounded-2xl p-8 text-center text-deep-600/60">
               <Icon name="manage" className="mx-auto mb-3 h-10 w-10 text-water-500" />
               <p className="font-semibold text-deep-700">لا يوجد شيوخ بعد</p>
-              <button type="button" onClick={() => setShowAddSheikh(true)} className="water-btn mt-4 rounded-xl px-4 py-2 text-sm font-semibold text-white">إضافة أول شيخ</button>
+              {canManageStaff && <button type="button" onClick={() => setShowAddSheikh(true)} className="water-btn mt-4 rounded-xl px-4 py-2 text-sm font-semibold text-white">إضافة أول شيخ</button>}
             </div>
           ) : (
             <div className="space-y-4">
@@ -1804,11 +1824,11 @@ function ManageContent() {
                       <span className="text-lg font-bold text-deep-800 truncate">{sheikh.name}</span>
                       <span className="text-xs bg-water-200/50 text-deep-600 px-2 py-0.5 rounded-full">{sheikh.students.filter(student => student.status === 'مقيد').length} طالب مقيد</span>
                     </button>
-                    <div className="grid grid-cols-3 gap-2 sm:flex">
-                      <button onClick={() => setAddingStudent({ id: sheikh.id, name: sheikh.name })} className="water-btn-outline px-3 py-2 rounded-xl text-xs">+ طالب</button>
-                      <button onClick={() => setEditSheikh(sheikh)} className="water-btn-outline px-3 py-2 rounded-xl text-xs">تعديل</button>
-                      <button type="button" onClick={() => setDeleteSheikhTarget(sheikh)} className="px-3 py-2 rounded-xl text-xs text-red-600 dark:text-red-400 hover:bg-red-50/60 dark:hover:bg-red-900/30 transition">حذف</button>
-                    </div>
+                    {(canManageStudents || canManageStaff) && <div className="grid grid-cols-3 gap-2 sm:flex">
+                      {canManageStudents && <button onClick={() => setAddingStudent({ id: sheikh.id, name: sheikh.name })} className="water-btn-outline px-3 py-2 rounded-xl text-xs">+ طالب</button>}
+                      {canManageStaff && <button onClick={() => setEditSheikh(sheikh)} className="water-btn-outline px-3 py-2 rounded-xl text-xs">تعديل</button>}
+                      {canManageStaff && <button type="button" onClick={() => setDeleteSheikhTarget(sheikh)} className="px-3 py-2 rounded-xl text-xs text-red-600 dark:text-red-400 hover:bg-red-50/60 dark:hover:bg-red-900/30 transition">حذف</button>}
+                    </div>}
                   </div>
                    {isExpanded && (
                     <StudentStatusTabs
@@ -1821,6 +1841,7 @@ function ManageContent() {
                       onDeleteStudent={handleDeleteStudent}
                       onReorder={handleReorder}
                       onZoomPic={(url) => setPreviewPic(url)}
+                      canManage={canManageStudents}
                     />
                    )}
                 </div>
@@ -1833,7 +1854,7 @@ function ManageContent() {
       )}
 
       {/* ─── Users Tab ──────────────────────────────────────────────────── */}
-      {activeTab === 'users' && (
+      {activeTab === 'users' && canManageStaff && (
         <div>
           <div className="mb-4 flex flex-wrap justify-end gap-2">
             <button type="button" onClick={() => setShowInviteUser(true)} className="water-btn-outline inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm"><Icon name="link" className="h-4 w-4" /> دعوة مستخدم</button>
@@ -1849,13 +1870,16 @@ function ManageContent() {
               <div className="divide-y divide-water-200/30">
                 {users.map((u) => (
                   <div key={u.id} className="flex items-center justify-between px-5 py-3 hover:bg-water-100/30">
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="font-medium text-deep-800">{u.username}</span>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${
-                        u.role === 'admin' ? 'bg-purple-100/60 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300' : 'bg-water-100/60 text-blue-700'
-                      }`}>
-                        {u.role === 'admin' ? 'مدير' : u.role === 'auditor' ? 'مراجع مالي' : 'شيخ'}
-                      </span>
+                      {(u.roles?.length ? u.roles : [{ id: 0, name: roleNames(u), system_key: u.role === 'admin' ? 'admin' as const : null }]).map(role => (
+                        <span key={role.id} className={`text-xs px-2 py-0.5 rounded-full ${
+                          role.system_key === 'admin' ? 'bg-purple-100/60 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300' : 'bg-water-100/60 text-blue-700 dark:bg-slate-700/60 dark:text-blue-200'
+                        }`}>
+                          {role.name}
+                        </span>
+                      ))}
+                      {u.is_owner && <span className="text-xs text-deep-500">المالك</span>}
                     </div>
                     <div className="flex gap-2">
                       <button onClick={() => setEditUser(u)} className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition">تعديل</button>
@@ -1870,7 +1894,7 @@ function ManageContent() {
       )}
 
       {/* ─── Warnings Tab ────────────────────────────────────────────────── */}
-      {activeTab === 'warnings' && (
+      {activeTab === 'warnings' && canViewStudents && (
         <WarningsTab sheikhs={sheikhs} />
       )}
 
@@ -1881,9 +1905,9 @@ function ManageContent() {
       {deleteSheikhTarget && <DeleteSheikhModal sheikh={deleteSheikhTarget} onClose={() => setDeleteSheikhTarget(null)} onDeleted={() => { setDeleteSheikhTarget(null); load() }} />}
       {addingStudent && <AddStudentModal sheikhId={addingStudent.id} sheikhName={addingStudent.name} onClose={() => setAddingStudent(null)} onCreated={() => { setAddingStudent(null); load() }} />}
       {editStudent && <EditStudentModal student={editStudent.student} sheikhName={editStudent.sheikhName} onClose={() => setEditStudent(null)} onUpdated={() => { setEditStudent(null); load() }} />}
-      {showAddUser && <AddUserModal sheikhs={sheikhs} onClose={() => setShowAddUser(false)} onCreated={() => { setShowAddUser(false); load() }} />}
-      {showInviteUser && <InviteUserModal sheikhs={sheikhs} onClose={() => setShowInviteUser(false)} />}
-      {editUser && <EditUserModal user={editUser} sheikhs={sheikhs} onClose={() => setEditUser(null)} onUpdated={() => { setEditUser(null); load() }} />}
+      {showAddUser && <AddUserModal sheikhs={sheikhs} roles={roles} onClose={() => setShowAddUser(false)} onCreated={() => { setShowAddUser(false); load() }} />}
+      {showInviteUser && <InviteUserModal sheikhs={sheikhs} roles={roles} onClose={() => setShowInviteUser(false)} />}
+      {editUser && <EditUserModal user={editUser} sheikhs={sheikhs} roles={roles} onClose={() => setEditUser(null)} onUpdated={() => { setEditUser(null); load() }} />}
       {previewPic && <ImagePreviewModal src={previewPic} onClose={() => setPreviewPic(null)} />}
       {deleteConfirm && (
         <DeleteStudentModal

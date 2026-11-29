@@ -12,6 +12,8 @@ import StudentCustomFieldsEditor from '@/components/StudentCustomFieldsEditor'
 import StudentCompetitionsCard from '@/components/competitions/StudentCompetitionsCard'
 import StudentQuranPlanEditor from '@/components/StudentQuranPlanEditor'
 import { api } from '@/lib/api'
+import { useCurrentUser } from '@/lib/current-user'
+import { can } from '@/lib/permissions'
 import { mediaUrl } from '@/lib/format'
 import { telHref, whatsappHref } from '@/lib/phone'
 import { studentStatusClass } from '@/lib/student-status'
@@ -47,6 +49,7 @@ export default function StudentProfilePage() {
   const [editingCustomFields, setEditingCustomFields] = useState(false)
   const [customFieldsSaving, setCustomFieldsSaving] = useState(false)
   const [editTab, setEditTab] = useState<EditStudentTab | null>(null)
+  const canViewFinance = can(useCurrentUser(), 'finance.view')
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -55,7 +58,7 @@ export default function StudentProfilePage() {
       const nextProfile = await api.getStudentProfile(studentId)
       setProfile(nextProfile)
       setCustomFieldValues(nextProfile.custom_field_values || {})
-      if (nextProfile.can_manage && nextProfile.status === 'مقيد') {
+      if (canViewFinance && nextProfile.status === 'مقيد') {
         api.getStudentCurrentSubscription(studentId).then(setSubscription).catch(() => setSubscription(null))
       }
     } catch (reason: any) {
@@ -63,7 +66,7 @@ export default function StudentProfilePage() {
     } finally {
       setLoading(false)
     }
-  }, [studentId])
+  }, [studentId, canViewFinance])
 
   useEffect(() => { void load() }, [load])
   useEffect(() => {
@@ -159,7 +162,7 @@ export default function StudentProfilePage() {
           <p className="mt-1 text-xs text-deep-500">حد التنبيه المضبوط: أكثر من {attendance.streak_limit}</p>
         </div>}
 
-        {profile.can_manage && profile.status === 'مقيد' && subscription?.enabled && <div className="mt-4 flex flex-col gap-2 rounded-xl border border-water-200 bg-white/45 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-slate-800/40">
+        {canViewFinance && profile.status === 'مقيد' && subscription?.enabled && <div className="mt-4 flex flex-col gap-2 rounded-xl border border-water-200 bg-white/45 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-slate-800/40">
           <div><p className="text-xs text-deep-500">اشتراك الدورة الحالية</p><p className="mt-1 font-bold text-deep-900">{(subscription.record?.fee_minor ?? subscription.effective_fee_minor) === 0 ? 'معفى' : subscription.record?.is_paid ? 'مدفوع' : 'غير مدفوع'}{(subscription.record?.fee_minor ?? subscription.effective_fee_minor) > 0 ? ` · ${formatSubscriptionMoney(subscription.record?.fee_minor ?? subscription.effective_fee_minor, subscription.currency || 'EGP')}` : ''}</p></div>
           <Link href={`/finance?student_id=${profile.id}`} className="text-sm font-bold text-blue-700 dark:text-blue-300">فتح سجل الاشتراك</Link>
         </div>}

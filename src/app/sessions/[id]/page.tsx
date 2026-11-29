@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { api } from '@/lib/api'
 import { formatDateWithWeekday, mediaUrl } from '@/lib/format'
 import { useCurrentUser } from '@/lib/current-user'
+import { can } from '@/lib/permissions'
 import { confirmAction, toast } from '@/lib/ui-feedback'
 import Icon from '@/components/Icon'
 import type { AttendanceThresholdAlert, ProgressCategory, QuranProgressInput, Session, SessionAttendance, SheikhGroup } from '@/lib/types'
@@ -319,7 +320,6 @@ export default function SessionAttendancePage() {
   const flushInFlight = useRef(false)
   const dataRef = useRef<SessionAttendance | null>(null)
   const [expandedSheikhs, setExpandedSheikhs] = useState<Set<number>>(new Set())
-  const [userRole, setUserRole] = useState<string>('')
   const [previewPic, setPreviewPic] = useState<string | null>(null)
   const [loadError, setLoadError] = useState('')
   const [saveState, setSaveState] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle')
@@ -391,7 +391,6 @@ export default function SessionAttendancePage() {
       setData(sessionData)
       dataRef.current = sessionData
       setAllSessions(sessions)
-      setUserRole(currentUser.role || '')
       const enabled = Boolean(progress.enabled)
       setProgressCategories(progress.categories?.length ? progress.categories : ['new_memorization', 'recent_revision'])
       setQualityOptions(currentUser.tahfiz?.progress_quality_options?.length === 5
@@ -406,8 +405,10 @@ export default function SessionAttendancePage() {
       setAttendanceStatusColors(currentUser.tahfiz?.attendance_status_colors || {
         'حاضر': 'green', 'غياب': 'slate', 'غياب بعذر': 'amber', 'لا ينطبق': 'sky',
       })
-      const restrictedSheikh = currentUser.role === 'sheikh'
-        && Boolean(currentUser.tahfiz?.restrict_sheikh_student_access)
+      // Mirrors TenantContext.restricts_attendance_students on the API.
+      const restrictedSheikh = Boolean(currentUser.tahfiz?.restrict_sheikh_student_access)
+        && !can(currentUser, 'students.view') && !can(currentUser, 'halaqat.manage')
+        && (currentUser.sheikh_id != null || can(currentUser, 'halaqat.record'))
         && !currentUser.attendance_all_students_access
       setStudentScopeRestricted(restrictedSheikh)
       setSheikhSelectionEnabled(!restrictedSheikh && (currentUser.tahfiz?.attendance_sheikh_selection_enabled ?? true))
@@ -858,7 +859,8 @@ export default function SessionAttendancePage() {
     )
   }
 
-  const isAdmin = userRole === 'admin' || userRole === 'super_admin'
+  const isAdmin = can(contextUser, 'halaqat.manage')
+  const readOnly = data.is_confirmed || !can(contextUser, 'halaqat.record')
   const allStudents = data.sheikh_groups.flatMap((group) => group.students)
   const normalizedStudentSearch = studentSearch.trim().toLocaleLowerCase('ar')
   const visibleGroups = data.sheikh_groups
@@ -1025,7 +1027,7 @@ export default function SessionAttendancePage() {
           {studentSearch && <button type="button" onClick={() => setStudentSearch('')} aria-label="مسح البحث" className="absolute left-3 top-1/2 -translate-y-1/2 text-deep-400 hover:text-deep-700"><Icon name="close" className="h-4 w-4" /></button>}
         </label>
         <div className="flex gap-2">
-          {!data.is_confirmed && (
+          {!readOnly && (
             <button
               type="button"
               onClick={() => void handleMarkAllPresent()}
@@ -1058,7 +1060,7 @@ export default function SessionAttendancePage() {
             savingIds={savingIds}
             expanded={expandedSheikhs.has(group.sheikh.id)}
             onToggle={() => toggleSheikh(group.sheikh.id)}
-            disabled={data.is_confirmed}
+            disabled={readOnly}
             progressEnabled={progressEnabled}
             progressDrafts={progressDrafts}
             previousProgressDrafts={previousProgressDrafts}

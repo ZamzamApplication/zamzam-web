@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { api } from '@/lib/api'
 import PlatformFeedbackPanel from '@/components/PlatformFeedbackPanel'
 import { confirmAction } from '@/lib/ui-feedback'
+import { roleNames } from '@/lib/permissions'
 
 type TahfizStatus = 'pending' | 'active' | 'rejected' | 'suspended'
 type PlatformAction = 'reject' | 'suspend'
@@ -25,7 +26,8 @@ type PlatformMembership = {
   tahfiz_id: number
   tahfiz_name: string
   tahfiz_status: TahfizStatus
-  role: 'admin' | 'sheikh'
+  role: 'admin' | 'sheikh' | 'auditor'
+  roles?: { id: number; name: string; system_key: string | null }[]
   sheikh_id: number | null
   is_active: boolean
 }
@@ -320,7 +322,7 @@ export default function PlatformPage() {
                 <span className="text-sm text-deep-500">لا توجد صلاحيات نشطة</span>
               ) : selectedUser.memberships.filter(membership => membership.is_active).map(membership => (
                 <span key={membership.id} className="inline-flex items-center gap-2 rounded-xl bg-cyan-50 px-3 py-2 text-sm text-blue-900 dark:bg-cyan-900/30 dark:text-blue-100">
-                  <span>{membership.tahfiz_name} · {membership.role === 'admin' ? 'مدير' : 'شيخ'}</span>
+                  <span>{membership.tahfiz_name} · {roleNames(membership)}</span>
                   <button
                     onClick={() => revokeMembership(membership)}
                     disabled={accessBusy}

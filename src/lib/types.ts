@@ -8,6 +8,9 @@ export interface User {
   tahfiz_id: number | null
   default_tahfiz_id?: number | null
   capabilities?: string[]
+  /** Fine-grained permissions in the active tahfiz; use `can()` from lib/permissions. */
+  permissions?: string[]
+  roles?: RoleSummary[]
   memberships?: TahfizMembership[]
   tahfiz?: {
     id: number
@@ -47,13 +50,33 @@ export interface TahfizMembership {
   role: 'admin' | 'sheikh' | 'auditor'
   sheikh_id: number | null
   is_active?: boolean
+  roles?: RoleSummary[]
+}
+
+export interface RoleSummary {
+  id: number
+  name: string
+  system_key: 'admin' | 'sheikh' | 'auditor' | null
+}
+
+export interface TahfizRole extends RoleSummary {
+  permissions: string[]
+  locked: boolean
+  deletable: boolean
+  member_count?: number
+}
+
+export interface PermissionCatalog {
+  areas: { key: string; label: string }[]
+  permissions: { key: string; label: string; area: string; implies: string[] }[]
 }
 
 export interface TahfizInvitation {
   id: number
   tahfiz_id: number
   tahfiz_name?: string
-  role: 'admin' | 'sheikh'
+  role: 'admin' | 'sheikh' | 'auditor'
+  roles?: RoleSummary[]
   sheikh_id: number | null
   sheikh_name?: string | null
   status: 'active' | 'used' | 'revoked' | 'expired'
@@ -480,6 +503,8 @@ export interface UserInfo {
   username: string
   role: 'admin' | 'sheikh' | 'auditor'
   sheikh_id: number | null
+  roles?: RoleSummary[]
+  is_owner?: boolean
 }
 
 export interface CircleAttendanceRate {

@@ -6,7 +6,10 @@ import Link from 'next/link'
 import { api } from '@/lib/api'
 import { configuredAbsentStatus, configuredAttendanceStatuses, configuredPresentStatus } from '@/lib/attendance'
 import { configuredExcelExportTemplates, DEFAULT_EXCEL_EXPORT_TEMPLATES, type ExcelExportTemplates } from '@/lib/excel-templates'
-import type { Circle, SheikhInfo, StudentCategory, TahfizInvitation } from '@/lib/types'
+import type { Circle, SheikhInfo, StudentCategory, TahfizInvitation, TahfizRole } from '@/lib/types'
+import { useCurrentUser } from '@/lib/current-user'
+import { can, roleNames, storedUser } from '@/lib/permissions'
+import { RolePicker } from '@/components/RolesManagement'
 import type { WardCategory } from '@/lib/types'
 import { PROGRESS_CATEGORY_OPTIONS, canAddProgressCategory, isCustomProgressCategory, progressCategoryLabel } from '@/components/TahfizInitialSettingsFields'
 import AsyncState from '@/components/AsyncState'
@@ -90,7 +93,10 @@ export default function TahfizSettingsPage() {
   const [notice, setNotice] = useState('')
   const [invitations, setInvitations] = useState<TahfizInvitation[]>([])
   const [sheikhs, setSheikhs] = useState<SheikhInfo[]>([])
-  const [invitationRole, setInvitationRole] = useState<'admin' | 'sheikh'>('sheikh')
+  const [invitationRoleIds, setInvitationRoleIds] = useState<number[]>([])
+  const [invitationRoles, setInvitationRoles] = useState<TahfizRole[]>([])
+  const canInvite = can(useCurrentUser(), 'staff.manage')
+  const visibleCategories = SETTINGS_CATEGORIES.filter(category => category.key !== 'invitations' || canInvite)
   const [invitationSheikhId, setInvitationSheikhId] = useState<number | null>(null)
   const [invitationHours, setInvitationHours] = useState(48)
   const [invitationBusy, setInvitationBusy] = useState(false)
@@ -104,8 +110,7 @@ export default function TahfizSettingsPage() {
   }
 
   useEffect(() => {
-    const storedUser = JSON.parse(localStorage.getItem('user') || '{}')
-    if (storedUser.role !== 'admin' && storedUser.role !== 'super_admin') {
+    if (!can(storedUser(), 'settings.manage')) {
       router.replace('/dashboard')
       return
     }
@@ -197,18 +202,21 @@ export default function TahfizSettingsPage() {
   }
 
   const loadInvitations = async () => {
-    const [invitationRows, sheikhRows] = await Promise.all([
+    const [invitationRows, sheikhRows, roleRows] = await Promise.all([
       api.getInvitations(),
       api.getSheikhs() as Promise<SheikhInfo[]>,
+      api.getRoles(),
     ])
     setInvitations(invitationRows)
     setSheikhs(sheikhRows)
+    setInvitationRoles(roleRows)
+    setInvitationRoleIds(current => current.length ? current : roleRows.filter(role => role.system_key === 'sheikh').map(role => role.id))
   }
 
   useEffect(() => {
-    if (section !== 'invitations') return
+    if (section !== 'invitations' || !canInvite) return
     loadInvitations().catch((err: any) => setError(err.message || 'تعذر تحميل الدعوات'))
-  }, [section])
+  }, [section, canInvite])
 
   useEffect(() => {
     if (!dirty || section === 'invitations') return
@@ -226,7 +234,7 @@ export default function TahfizSettingsPage() {
     setInvitationBusy(true)
     setError('')
     try {
-      const invitation = await api.createInvitation(invitationRole, invitationRole === 'sheikh' ? invitationSheikhId : null, invitationHours)
+      const invitation = await api.createInvitation(invitationRoleIds, invitationSheikhId, invitationHours)
       showInvitationLink(invitation)
       await loadInvitations()
     } catch (err: any) {
@@ -446,7 +454,7 @@ export default function TahfizSettingsPage() {
       </header>
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/25 dark:text-red-200">{error}</div>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {SETTINGS_CATEGORIES.map(category => <Link key={category.key} href={`/settings?section=${category.key}`} className="glass-card group rounded-2xl p-5 transition hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500">
+        {visibleCategories.map(category => <Link key={category.key} href={`/settings?section=${category.key}`} className="glass-card group rounded-2xl p-5 transition hover:-translate-y-0.5 hover:border-cyan-300 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500">
           <span aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-xl bg-water-100 text-cyan-700 dark:bg-slate-800 dark:text-cyan-300"><Icon name={category.icon} className="h-6 w-6" /></span>
           <h2 className="mt-4 font-bold text-deep-900 group-hover:text-blue-700 dark:group-hover:text-blue-300">{category.title}</h2>
           <p className="mt-1 text-sm leading-6 text-deep-500">{category.description}</p>
@@ -465,7 +473,7 @@ export default function TahfizSettingsPage() {
       <nav aria-label="أقسام الإعدادات" className="relative -mx-1">
         <div ref={sectionNavRef} className="settings-section-nav overflow-x-auto px-1 pb-1">
         <div className="flex min-w-max gap-2">
-          {SETTINGS_CATEGORIES.map(item => <Link key={item.key} href={`/settings?section=${item.key}`} onClick={event => {
+          {visibleCategories.map(item => <Link key={item.key} href={`/settings?section=${item.key}`} onClick={event => {
             if (item.key !== section && dirty && section !== 'invitations') {
               event.preventDefault()
               void confirmAction({ title: 'تغييرات غير محفوظة', message: 'لديك تغييرات غير محفوظة. هل تريد الانتقال دون حفظها؟', confirmLabel: 'الانتقال دون حفظ' }).then(ok => { if (ok) router.push(`/settings?section=${item.key}`) })
@@ -802,14 +810,11 @@ export default function TahfizSettingsPage() {
           <ExcelTemplateSettings value={excelExportTemplates} onChange={setExcelExportTemplates} />
         </SettingsSection>}
 
-        {section === 'invitations' && <SettingsSection title="دعوات الانضمام" description="روابط مؤقتة لإضافة المديرين والشيوخ.">
+        {section === 'invitations' && canInvite && <SettingsSection title="دعوات الانضمام" description="روابط مؤقتة لإضافة أعضاء بأدوار محددة.">
           <p className="mt-1 text-xs text-deep-500">أنشئ روابط مؤقتة، وتابع المقبول والمنتهي، أو ألغِ وأعد إرسال الدعوات.</p>
-          <div className="mt-4 grid gap-3 md:grid-cols-4">
-            <select value={invitationRole} onChange={event => { setInvitationRole(event.target.value as 'admin' | 'sheikh'); setInvitationSheikhId(null) }} className="surface-field rounded-xl px-3 py-2.5 text-sm">
-              <option value="sheikh">دعوة شيخ</option>
-              <option value="admin">دعوة مدير</option>
-            </select>
-            <select value={invitationSheikhId ?? ''} onChange={event => setInvitationSheikhId(event.target.value ? Number(event.target.value) : null)} disabled={invitationRole !== 'sheikh'} className="surface-field rounded-xl px-3 py-2.5 text-sm disabled:opacity-50">
+          <div className="mt-4"><RolePicker roles={invitationRoles} value={invitationRoleIds} onChange={setInvitationRoleIds} /></div>
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <select value={invitationSheikhId ?? ''} onChange={event => setInvitationSheikhId(event.target.value ? Number(event.target.value) : null)} aria-label="ربط بشيخ" className="surface-field rounded-xl px-3 py-2.5 text-sm">
               <option value="">بدون ربط بشيخ</option>
               {sheikhs.map(sheikh => <option key={sheikh.id} value={sheikh.id}>{sheikh.name}</option>)}
             </select>
@@ -818,7 +823,7 @@ export default function TahfizSettingsPage() {
               <option value={48}>صالحة ليومين</option>
               <option value={168}>صالحة لأسبوع</option>
             </select>
-            <button type="button" onClick={createInvitation} disabled={invitationBusy} className="water-btn rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">إنشاء دعوة</button>
+            <button type="button" onClick={createInvitation} disabled={invitationBusy || invitationRoleIds.length === 0} className="water-btn rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">إنشاء دعوة</button>
           </div>
           {latestInvitationLink && (
             <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-800 dark:bg-emerald-950/35">
@@ -837,7 +842,7 @@ export default function TahfizSettingsPage() {
             {invitations.map(invitation => (
               <div key={invitation.id} className="grid gap-3 rounded-xl border border-water-200 bg-white/45 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/45 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-deep-800">{invitation.role === 'admin' ? 'مدير' : `شيخ${invitation.sheikh_name ? ` — ${invitation.sheikh_name}` : ''}`}</p>
+                  <p className="text-sm font-bold text-deep-800">{roleNames(invitation)}{invitation.sheikh_name ? ` — ${invitation.sheikh_name}` : ''}</p>
                   <p className="mt-1 text-xs leading-5 text-deep-500">أنشأها {invitation.creator_username || '—'} <span aria-hidden="true">·</span> تنتهي {new Date(invitation.expires_at).toLocaleString('ar-EG')}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:justify-end">

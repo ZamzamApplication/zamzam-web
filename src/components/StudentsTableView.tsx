@@ -162,7 +162,8 @@ function Cell({ column, student, onZoomPic }: { column: TableColumn; student: St
   return <span dir={ltr ? 'ltr' : undefined} className={column.type === 'checkbox' ? 'text-emerald-600' : ''}>{text}</span>
 }
 
-export default function StudentsTableView({ students, onViewStudent, onEditStudent, onMoveStudent, onDeleteStudent, onZoomPic }: {
+export default function StudentsTableView({ students, onViewStudent, onEditStudent, onMoveStudent, onDeleteStudent, onZoomPic, canManage = true }: {
+  canManage?: boolean
   students: StudentInfo[]
   onViewStudent(student: StudentInfo): void
   onEditStudent(student: StudentInfo): void
@@ -253,11 +254,11 @@ export default function StudentsTableView({ students, onViewStudent, onEditStude
         </td>
       ))}
       <td className="whitespace-nowrap px-3 py-2 text-left" onClick={event => event.stopPropagation()}>
-        <span className="inline-flex gap-2 opacity-70 group-hover:opacity-100">
+        {canManage && <span className="inline-flex gap-2 opacity-70 group-hover:opacity-100">
           <button type="button" onClick={() => onEditStudent(student)} className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400">تعديل</button>
           <button type="button" onClick={() => onMoveStudent(student)} className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400">نقل</button>
           <button type="button" onClick={() => onDeleteStudent(student.id)} className="text-xs text-red-400 hover:text-red-600">حذف</button>
-        </span>
+        </span>}
       </td>
     </tr>
   )

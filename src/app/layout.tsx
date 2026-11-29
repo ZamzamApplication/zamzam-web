@@ -14,7 +14,7 @@ import FeedbackHost from '@/components/FeedbackHost'
 import PwaRegistration from '@/components/PwaRegistration'
 import TahfizSwitcher from '@/components/TahfizSwitcher'
 import Icon from '@/components/Icon'
-import { BrandMark, DesktopNavLinks, MobileBottomNav, SESSION_SECTION_TABS, SectionTabs, ThemeToggle } from '@/components/AppNavigation'
+import { BrandMark, DesktopNavLinks, MobileBottomNav, SESSION_SECTION_TABS, SectionTabs, ThemeToggle, homePathFor, isPathAllowed, mobileNavFor, navItemsFor, sessionTabsFor } from '@/components/AppNavigation'
 import TahfizInitialSettingsFields, { DEFAULT_INITIAL_TAHFIZ_SETTINGS, type TahfizInitialSettings } from '@/components/TahfizInitialSettingsFields'
 
 const cairoFont = Cairo({ subsets: ['arabic'], display: 'swap', variable: '--font-cairo' })
@@ -118,7 +118,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const hideFeedbackButton = isSessionDetail || pathname === '/settings'
   const needsUser = !isPublicAuthPage && !isLandingPage
   const title = pageTitle(pathname)
-  const homeHref = isDedicatedPlatform ? '/platform' : user?.role === 'auditor' ? '/finance' : '/dashboard'
+  const homeHref = isDedicatedPlatform ? '/platform' : user ? homePathFor(user) : '/dashboard'
 
   const logout = async () => {
     try {
@@ -216,7 +216,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     return () => { alive = false }
   }, [pathname, router, needsUser])
 
-  // Role and tahfiz-status routing, applied on every navigation from the cached user.
+  // Permission and tahfiz-status routing, applied on every navigation from the cached user.
   useEffect(() => {
     if (!user || !needsUser) return
     if (user.role === 'super_admin') {
@@ -224,9 +224,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     } else if (user.tahfiz?.status !== 'active' && pathname !== '/pending') {
       router.replace('/pending')
     } else if (user.tahfiz?.status === 'active' && isPendingPage) {
-      router.replace(user.role === 'auditor' ? '/finance' : '/dashboard')
-    } else if (user.role === 'auditor' && pathname !== '/finance') {
-      router.replace('/finance')
+      router.replace(homePathFor(user))
+    } else if (!isPathAllowed(user, pathname) && homePathFor(user) !== pathname) {
+      router.replace(homePathFor(user))
     }
   }, [user, pathname, router, needsUser, isPendingPage])
 
@@ -247,7 +247,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     )
   }
 
-  const showSectionTabs = user?.role !== 'auditor' && SESSION_SECTION_TABS.some(item => item.href === pathname)
+  const sectionTabs = user ? sessionTabsFor(user) : []
+  const showSectionTabs = sectionTabs.length > 1 && SESSION_SECTION_TABS.some(item => item.href === pathname)
+  const hasNoAccess = !!user && user.role !== 'super_admin' && user.tahfiz?.status === 'active' && navItemsFor(user).length === 0
 
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
@@ -262,9 +264,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <BrandMark /> زمزم
               </Link>
               <div className="flex items-center gap-2">
-                {user.role !== 'auditor' && <TahfizSwitcher user={user} onSwitch={switchTahfiz} onCreate={openCreateTahfiz} switchingId={switchingTahfizId} />}
+                <TahfizSwitcher user={user} onSwitch={switchTahfiz} onCreate={openCreateTahfiz} switchingId={switchingTahfizId} />
                 <ThemeToggle />
-                {user.role === 'auditor' || isDedicatedPlatform ? (
+                {mobileNavFor(user).more.length === 0 || isDedicatedPlatform ? (
                   <button type="button" onClick={logout} className="nav-icon-btn" title="تسجيل الخروج" aria-label="تسجيل الخروج">
                     <Icon name="logout" />
                   </button>
@@ -284,7 +286,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   )}
                 </div>
                 <div className="flex items-center gap-2 md:gap-3">
-                  {user.role !== 'auditor' && <TahfizSwitcher user={user} onSwitch={switchTahfiz} onCreate={openCreateTahfiz} switchingId={switchingTahfizId} />}
+                  <TahfizSwitcher user={user} onSwitch={switchTahfiz} onCreate={openCreateTahfiz} switchingId={switchingTahfizId} />
                   <ThemeToggle />
                   <span className="nav-username hidden lg:inline">{user.username}</span>
                   <button type="button" onClick={logout} className="nav-icon-btn" title="تسجيل الخروج" aria-label="تسجيل الخروج">
@@ -331,10 +333,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </div>
             )}
             <main className="app-main max-w-6xl mx-auto p-3 sm:p-4 md:p-6 relative z-10">
-              {showSectionTabs && <SectionTabs items={SESSION_SECTION_TABS} pathname={pathname} />}
-              {children}
+              {showSectionTabs && <SectionTabs items={sectionTabs} pathname={pathname} />}
+              {hasNoAccess ? (
+                <div className="glass-card mx-auto mt-10 max-w-md rounded-3xl px-6 py-12 text-center">
+                  <h1 className="text-lg font-bold text-deep-900">لا توجد صلاحيات لحسابك بعد</h1>
+                  <p className="mt-2 text-sm leading-7 text-deep-500">اطلب من مدير التحفيظ أن يُسند إليك دورًا يناسب عملك.</p>
+                </div>
+              ) : children}
             </main>
-            {user.role !== 'super_admin' && user.role !== 'auditor' && !hideFeedbackButton && <FeedbackButton />}
+            {user.role !== 'super_admin' && !hideFeedbackButton && <FeedbackButton />}
           </CurrentUserContext.Provider>
         )}
       </body>

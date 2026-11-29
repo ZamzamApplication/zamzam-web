@@ -6,7 +6,8 @@ import Link from 'next/link'
 import { api, request } from '@/lib/api'
 import { formatDateWithWeekday } from '@/lib/format'
 import type { Session } from '@/lib/types'
-import { canManageTahfiz, useCurrentUser } from '@/lib/current-user'
+import { useCurrentUser } from '@/lib/current-user'
+import { can, canOpenManage } from '@/lib/permissions'
 import CreateSessionModal from '@/components/CreateSessionModal'
 import AsyncState from '@/components/AsyncState'
 import Badge from '@/components/Badge'
@@ -89,7 +90,9 @@ function StatTile({ label, value, href, icon }: { label: string; value: number |
 
 export default function DashboardPage() {
   const user = useCurrentUser()
-  const canManage = canManageTahfiz(user)
+  const canManage = can(user, 'halaqat.manage')
+  const canSeeRegistrations = can(user, 'registration.manage')
+  const canOpenStaff = canOpenManage(user)
   const [sessions, setSessions] = useState<Session[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
   const [pendingRegistrations, setPendingRegistrations] = useState(0)
@@ -119,11 +122,11 @@ export default function DashboardPage() {
   useEffect(() => { load() }, [load])
 
   useEffect(() => {
-    if (!canManage) return
+    if (!canSeeRegistrations) return
     request<{ pending_count: number }>('/student-registration/notifications')
       .then(result => setPendingRegistrations(result.pending_count))
       .catch(() => {})
-  }, [canManage])
+  }, [canSeeRegistrations])
 
   const handleCreated = (sessionId: number) => {
     setShowModal(false)
@@ -197,7 +200,7 @@ export default function DashboardPage() {
         </div>
 
         <aside className="space-y-5">
-          {canManage && pendingRegistrations > 0 && (
+          {canSeeRegistrations && pendingRegistrations > 0 && (
             <Link href="/manage?section=registration" className="glass-card flex items-center gap-3 rounded-2xl border-amber-300/80 p-4 dark:border-amber-800/80">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-200"><Icon name="inbox" /></span>
               <span className="min-w-0 flex-1">
@@ -209,8 +212,8 @@ export default function DashboardPage() {
           )}
 
           <section className="grid grid-cols-2 gap-3" aria-label="ملخص التحفيظ">
-            <StatTile label="طالب نشط" value={summary.students} icon="users" href={canManage ? '/manage' : undefined} />
-            <StatTile label="شيخ" value={summary.sheikhs} icon="manage" href={canManage ? '/manage' : undefined} />
+            <StatTile label="طالب نشط" value={summary.students} icon="users" href={canOpenStaff ? '/manage' : undefined} />
+            <StatTile label="شيخ" value={summary.sheikhs} icon="manage" href={canOpenStaff ? '/manage' : undefined} />
             <StatTile label="بانتظار التأكيد" value={summary.pending_sessions} icon="sessions" href="/sessions" />
             <StatTile label="حلقة مؤكدة" value={summary.confirmed_sessions} icon="attendance" href="/attendance" />
           </section>

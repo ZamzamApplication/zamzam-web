@@ -3,75 +3,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import type { User } from '@/lib/types'
-import Icon, { type IconName } from '@/components/Icon'
+import Icon from '@/components/Icon'
 import RegistrationNotifications from '@/components/RegistrationNotifications'
+import { can } from '@/lib/permissions'
+import { isPathActive, mobileNavFor, navItemsFor, type NavItem } from '@/lib/navigation'
 
-export interface NavItem {
-  href: string
-  label: string
-  icon: IconName
-  /** Extra path prefixes that count as this item being active. */
-  matches?: string[]
-  badge?: boolean
-}
-
-/** Pages grouped under "الحلقات": shown as sub-tabs on each of them. */
-export const SESSION_SECTION_TABS: NavItem[] = [
-  { href: '/sessions', label: 'الحلقات', icon: 'sessions' },
-  { href: '/attendance', label: 'سجل الحضور', icon: 'attendance' },
-  { href: '/reports', label: 'التقارير', icon: 'reports' },
-]
-
-export function isPathActive(pathname: string, item: Pick<NavItem, 'href' | 'matches'>) {
-  return [item.href, ...(item.matches || [])].some(href => (
-    pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`))
-  ))
-}
-
-function isAdmin(user: User) {
-  return user.role === 'admin' || user.role === 'super_admin'
-}
-
-/** Every destination the user's role can reach, in nav order. */
-export function navItemsFor(user: User): NavItem[] {
-  if (user.role === 'auditor') return [{ href: '/finance', label: 'القسم المالي', icon: 'finance' }]
-  const items: NavItem[] = [
-    { href: '/dashboard', label: 'الرئيسية', icon: 'home' },
-    { href: '/sessions', label: 'الحلقات', icon: 'sessions', matches: ['/attendance', '/reports'] },
-    { href: '/competitions', label: 'المسابقات', icon: 'competitions' },
-  ]
-  if (isAdmin(user)) {
-    items.push(
-      { href: '/trips', label: 'الرحلات', icon: 'trips' },
-      { href: '/finance', label: 'القسم المالي', icon: 'finance', matches: ['/subscriptions'] },
-      { href: '/manage', label: 'الإدارة', icon: 'manage', badge: true },
-      { href: '/settings', label: 'الإعدادات', icon: 'settings' },
-    )
-  }
-  if (user.role === 'super_admin') items.push({ href: '/platform', label: 'المنصة', icon: 'settings' })
-  return items
-}
-
-/** Mobile splits destinations into a short bottom bar and a "More" sheet. */
-function mobileNavFor(user: User): { primary: NavItem[]; more: NavItem[] } {
-  if (user.role === 'auditor') return { primary: navItemsFor(user), more: [] }
-  const home: NavItem = { href: '/dashboard', label: 'الرئيسية', icon: 'home' }
-  const sessions: NavItem = { href: '/sessions', label: 'الحلقات', icon: 'sessions' }
-  const competitions: NavItem = { href: '/competitions', label: 'المسابقات', icon: 'competitions' }
-  const more: NavItem[] = [
-    { href: '/attendance', label: 'سجل الحضور', icon: 'attendance' },
-    { href: '/reports', label: 'التقارير', icon: 'reports' },
-  ]
-  if (!isAdmin(user)) return { primary: [home, sessions, competitions], more }
-  more.push(
-    { href: '/trips', label: 'الرحلات', icon: 'trips' },
-    { href: '/finance', label: 'القسم المالي', icon: 'finance', matches: ['/subscriptions'] },
-    { href: '/settings', label: 'الإعدادات', icon: 'settings' },
-    { href: '/audit-log', label: 'سجل التدقيق', icon: 'audit' },
-  )
-  if (user.role === 'super_admin') more.push({ href: '/platform', label: 'المنصة', icon: 'settings' })
-  return { primary: [home, sessions, competitions, { href: '/manage', label: 'الإدارة', icon: 'manage', badge: true }], more }
-}
+export {
+  SESSION_SECTION_TABS, homePathFor, isPathActive, isPathAllowed, mobileNavFor, navItemsFor, reachablePathsFor, sessionTabsFor,
+} from '@/lib/navigation'
+export type { NavItem } from '@/lib/navigation'
 
 export function ThemeToggle() {
   const [dark, setDark] = useState(false)
@@ -120,7 +60,7 @@ export function DesktopNavLinks({ user, pathname }: { user: User; pathname: stri
         return (
           <Link key={item.href} href={item.href} className={`nav-link ${active ? 'nav-link-active' : ''}`} aria-current={active ? 'page' : undefined}>
             {item.label}
-            {item.badge && <RegistrationNotifications tenantId={user.tahfiz_id} />}
+            {item.badge && can(user, 'registration.manage') && <RegistrationNotifications tenantId={user.tahfiz_id} />}
           </Link>
         )
       })}
@@ -155,7 +95,7 @@ export function MobileBottomNav({ user, pathname, onLogout }: { user: User; path
               aria-current={active ? 'page' : undefined}
             >
               <Icon name={item.icon} />
-              <span>{item.label}{item.badge && <RegistrationNotifications tenantId={user.tahfiz_id} />}</span>
+              <span>{item.label}{item.badge && can(user, 'registration.manage') && <RegistrationNotifications tenantId={user.tahfiz_id} />}</span>
             </Link>
           )
         })}

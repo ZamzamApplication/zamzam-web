@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api } from '@/lib/api'
+import { roleNames } from '@/lib/permissions'
 import type { TahfizInvitation } from '@/lib/types'
 import AsyncState from '@/components/AsyncState'
 import OpenInApp from '@/components/OpenInApp'
@@ -61,7 +62,7 @@ export default function InvitationPage() {
         <p className="mt-5 text-sm font-semibold text-blue-700 dark:text-blue-300">دعوة للانضمام إلى تحفيظ</p>
         <h1 className="mt-2 text-2xl font-bold text-deep-900">{invitation.tahfiz_name}</h1>
         <div className="mt-5 grid gap-3 rounded-xl bg-water-50/70 p-4 text-sm dark:bg-slate-800/50">
-          <p>الصلاحية: <b>{invitation.role === 'admin' ? 'مدير' : 'مستخدم / شيخ'}</b></p>
+          <p>الدور: <b>{roleNames(invitation)}</b></p>
           {invitation.sheikh_name && <p>الشيخ المرتبط: <b>{invitation.sheikh_name}</b></p>}
           <p>حالة الرابط: <b>{STATUS_LABELS[invitation.status]}</b></p>
           <p className="text-xs text-deep-500">تنتهي الصلاحية: {new Date(invitation.expires_at).toLocaleString('ar-EG')}</p>

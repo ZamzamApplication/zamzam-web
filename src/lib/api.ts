@@ -629,11 +629,44 @@ export const api = {
     return request<import('./types').TahfizInvitation[]>('/invitations/')
   },
 
-  createInvitation(role: 'admin' | 'sheikh', sheikhId?: number | null, expiresHours = 48) {
+  createInvitation(roleIds: number[], sheikhId?: number | null, expiresHours = 48) {
     return request<import('./types').TahfizInvitation>('/invitations/', {
       method: 'POST',
-      body: JSON.stringify({ role, sheikh_id: sheikhId ?? null, expires_hours: expiresHours }),
+      body: JSON.stringify({ role_ids: roleIds, sheikh_id: sheikhId ?? null, expires_hours: expiresHours }),
     })
+  },
+
+  updateExpenseCategories(expenseCategories: { id: string; label: string; enabled: boolean }[]) {
+    return request<{ expense_categories: { id: string; label: string; enabled: boolean }[] }>('/finance/expense-categories', {
+      method: 'PUT',
+      body: JSON.stringify({ expense_categories: expenseCategories }),
+    })
+  },
+
+  getPermissionCatalog() {
+    return request<import('./types').PermissionCatalog>('/roles/catalog')
+  },
+
+  getRoles() {
+    return request<import('./types').TahfizRole[]>('/roles')
+  },
+
+  createRole(name: string, permissions: string[]) {
+    return request<import('./types').TahfizRole>('/roles', {
+      method: 'POST',
+      body: JSON.stringify({ name, permissions }),
+    })
+  },
+
+  updateRole(id: number, data: { name?: string; permissions?: string[] }) {
+    return request<import('./types').TahfizRole>(`/roles/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  },
+
+  deleteRole(id: number) {
+    return request<{ message: string }>(`/roles/${id}`, { method: 'DELETE' })
   },
 
   getInvitationPreview(token: string) {
@@ -930,13 +963,13 @@ export const api = {
   },
 
   getUsers() {
-    return request('/users')
+    return request<import('./types').UserInfo[]>('/users')
   },
 
-  createUser(username: string, password: string, role: string, sheikhId?: number) {
-    return request('/users', {
+  createUser(username: string, password: string, roleIds: number[], sheikhId?: number | null) {
+    return request<import('./types').UserInfo>('/users', {
       method: 'POST',
-      body: JSON.stringify({ username, password, role, sheikh_id: sheikhId || null }),
+      body: JSON.stringify({ username, password, role_ids: roleIds, sheikh_id: sheikhId || null }),
     })
   },
 

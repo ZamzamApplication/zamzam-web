@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { api } from '@/lib/api'
+import { can, storedUser } from '@/lib/permissions'
 import AsyncState from '@/components/AsyncState'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import RegistrationQr from '@/components/RegistrationQr'
@@ -48,7 +49,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
     } catch (err: any) { setError(err.message || 'تعذر تحميل المسابقة') } finally { setLoading(false) }
   }, [competitionId])
   useEffect(() => {
-    try { const role = JSON.parse(localStorage.getItem('user') || '{}').role; setIsAdmin(role === 'admin' || role === 'super_admin') } catch { setIsAdmin(false) }
+    setIsAdmin(can(storedUser(), 'competitions.manage'))
     void load()
   }, [load])
 

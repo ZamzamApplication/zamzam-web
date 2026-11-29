@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { api } from '@/lib/api'
+import { can, storedUser } from '@/lib/permissions'
 import AsyncState from '@/components/AsyncState'
 import TrophyCup from '@/components/competitions/TrophyCup'
 import { CompetitionFormDialog } from '@/components/competitions/CompetitionForms'
@@ -28,7 +29,7 @@ export default function CompetitionsPage() {
     try { setItems(await api.getCompetitions()) } catch (err: any) { setError(err.message || 'تعذر تحميل المسابقات') } finally { setLoading(false) }
   }, [])
   useEffect(() => {
-    try { const role = JSON.parse(localStorage.getItem('user') || '{}').role; setIsAdmin(role === 'admin' || role === 'super_admin') } catch { setIsAdmin(false) }
+    setIsAdmin(can(storedUser(), 'competitions.manage'))
     void load()
   }, [load])
   const visible = items.filter(item => archive ? item.status === 'ended' : item.status !== 'ended')

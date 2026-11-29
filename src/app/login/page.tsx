@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api } from '@/lib/api'
+import { homePathFor } from '@/components/AppNavigation'
 
 export default function LoginPage() {
   const [username, setUsername] = useState('')
@@ -35,7 +36,7 @@ export default function LoginPage() {
       }
       if (user.role === 'super_admin') router.push('/platform')
       else if (user.tahfiz?.status !== 'active') router.push('/pending')
-      else router.push('/dashboard')
+      else router.push(homePathFor(user))
     } catch (err: any) {
       setError(err.message || 'فشل تسجيل الدخول')
     } finally {

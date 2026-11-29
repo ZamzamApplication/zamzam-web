@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 
 import AsyncState from '@/components/AsyncState'
 import { api } from '@/lib/api'
+import { can, storedUser } from '@/lib/permissions'
 import { auditActionLabel, formatAuditDetails } from '@/lib/audit-log'
 import type { AuditLogPage } from '@/lib/types'
 
@@ -26,12 +27,7 @@ export default function AuditLogPageView() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    try {
-      const role = JSON.parse(localStorage.getItem('user') || '{}').role
-      if (role !== 'admin' && role !== 'super_admin') router.replace('/dashboard')
-    } catch {
-      router.replace('/dashboard')
-    }
+    if (!can(storedUser(), 'audit.view')) router.replace('/dashboard')
   }, [router])
 
   const load = useCallback(async (page = 1, initial = false) => {

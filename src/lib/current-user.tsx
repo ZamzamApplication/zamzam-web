@@ -9,7 +9,3 @@ export const CurrentUserContext = createContext<User | null>(null)
 export function useCurrentUser() {
   return useContext(CurrentUserContext)
 }
-
-export function canManageTahfiz(user: User | null | undefined) {
-  return user?.role === 'admin' || user?.role === 'super_admin'
-}

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 
 import AsyncState from '@/components/AsyncState'
 import { api } from '@/lib/api'
+import { can, canAny, canOpenManage } from '@/lib/permissions'
 import { currentMonthValue, financialMonthValue, formatMonth, formatMonthPeriod, monthRange, shiftMonth } from '@/lib/month'
 import {
   formatSubscriptionMoney,
@@ -228,6 +229,8 @@ export default function SubscriptionsPage() {
   const [activationCurrency, setActivationCurrency] = useState('EGP')
   const [showSettings, setShowSettings] = useState(false)
   const [isAuditor, setIsAuditor] = useState(false)
+  const [canOpenStaff, setCanOpenStaff] = useState(false)
+  const [canOpenStudents, setCanOpenStudents] = useState(false)
   const [settingsEnabled, setSettingsEnabled] = useState(true)
   const [overview, setOverview] = useState<FinanceOverview | null>(null)
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([])
@@ -294,8 +297,11 @@ export default function SubscriptionsPage() {
     async function loadInitial() {
       try {
         const user = await api.getMe()
-        setIsAuditor(user.role === 'auditor')
-        if (user.role !== 'admin' && user.role !== 'super_admin' && user.role !== 'auditor') {
+        // "Auditor" here means read-only finance access.
+        setIsAuditor(!can(user, 'finance.manage'))
+        setCanOpenStaff(canOpenManage(user))
+        setCanOpenStudents(canAny(user, 'halaqat.view', 'students.view'))
+        if (!can(user, 'finance.view')) {
           router.replace('/dashboard')
           return
         }
@@ -305,9 +311,8 @@ export default function SubscriptionsPage() {
         if (Number.isInteger(requestedStudentId) && requestedStudentId > 0) setStudentIdFilter(requestedStudentId)
         const nextSettings = await api.getSubscriptionSettings()
         const nextFinanceSettings = await api.getFinanceSettings()
-        const [nextSheikhs, expenseCategories] = user.role === 'auditor'
-          ? [nextFinanceSettings.sheikhs, nextFinanceSettings.expense_categories]
-          : await Promise.all([api.getSheikhs(), api.getTahfizSettings().then(value => value.expense_categories || [])])
+        const nextSheikhs = nextFinanceSettings.sheikhs
+        const expenseCategories = nextFinanceSettings.expense_categories || []
         if (cancelled) return
         setSettings(nextSettings)
         setActivationFee(minorToInput(nextSettings.default_monthly_fee_minor))
@@ -481,7 +486,7 @@ export default function SubscriptionsPage() {
     setBusy(true)
     setError('')
     try {
-      await api.updateTahfizSettings({ expense_categories: expenseCategories })
+      await api.updateExpenseCategories(expenseCategories)
       const updated = await api.updateSubscriptionSettings({ enabled: settingsEnabled, default_monthly_fee_minor: feeMinor, currency: activationCurrency })
       setSettings(updated)
       setShowSettings(false)
@@ -532,7 +537,7 @@ export default function SubscriptionsPage() {
   const pages = Math.max(1, Math.ceil(total / pageSize))
   return <div className="space-y-5">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>{!isAuditor && <Link href="/manage" className="text-sm font-semibold text-blue-700 dark:text-blue-300">الإدارة ‹</Link>}<h1 className="mt-1 text-2xl font-bold text-deep-900">القسم المالي</h1><p className="mt-1 text-sm text-deep-500">الاشتراكات والمصروفات والوضع المالي للتحفيظ{isAuditor ? ' — صلاحية عرض فقط' : ''}</p></div>
+      <div>{canOpenStaff && <Link href="/manage" className="text-sm font-semibold text-blue-700 dark:text-blue-300">الإدارة ‹</Link>}<h1 className="mt-1 text-2xl font-bold text-deep-900">القسم المالي</h1><p className="mt-1 text-sm text-deep-500">الاشتراكات والمصروفات والوضع المالي للتحفيظ{isAuditor ? ' — صلاحية عرض فقط' : ''}</p></div>
       {!isAuditor && <div className="flex flex-wrap gap-2"><button type="button" onClick={() => { setActiveSection('expenses'); setEditingExpense(null) }} disabled={expenseCategories.every(category => !category.enabled)} className="water-btn rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">إضافة مصروف</button><button type="button" onClick={() => setShowSettings(true)} className="water-btn-outline rounded-xl px-4 py-2.5 text-sm font-semibold">إعدادات المالية</button></div>}
     </header>
 
@@ -616,7 +621,7 @@ export default function SubscriptionsPage() {
             {isAuditor ? (record.is_paid && <button type="button" disabled={busy} onClick={() => void showReceipt(record)} className="water-btn-outline rounded-xl px-3 py-1.5 text-xs">الإيصال</button>) : <>
             {record.is_paid ? <><button type="button" disabled={busy} onClick={() => void showReceipt(record)} className="water-btn-outline rounded-xl px-3 py-1.5 text-xs">الإيصال</button>{record.student_id !== null && <button type="button" disabled={busy} onClick={() => setEditingRecord(record)} className="water-btn-outline rounded-xl px-3 py-1.5 text-xs">رسوم الأشهر القادمة</button>}<button type="button" disabled={busy} onClick={() => void makeUnpaid(record)} className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 dark:border-red-800 dark:text-red-300">إلغاء السداد</button></> : <><button type="button" onClick={() => setEditingRecord(record)} className="water-btn-outline rounded-xl px-3 py-1.5 text-xs">تعديل الرسوم</button>{record.fee_minor > 0 && <button type="button" onClick={() => setPayingRecord(record)} className="water-btn rounded-xl px-3 py-1.5 text-xs font-bold text-white">سداد</button>}</>}
             </>}
-            {!isAuditor && record.student_id !== null && <Link href={`/students/${record.student_id}`} className="rounded-xl px-2 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300">ملف الطالب</Link>}
+            {canOpenStudents && record.student_id !== null && <Link href={`/students/${record.student_id}`} className="rounded-xl px-2 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300">ملف الطالب</Link>}
           </div>
         </article>)}
       </div>}

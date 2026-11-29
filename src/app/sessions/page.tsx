@@ -13,7 +13,8 @@ import ConfirmDialog from '@/components/ConfirmDialog'
 import { canPermanentlyDeleteSession, sessionDeletionConfirmation } from '@/lib/session-lifecycle'
 import { sessionDateLabelFromCollection } from '@/lib/session-label'
 import { currentMonthValue, formatMonthPeriod, monthRange } from '@/lib/month'
-import { canManageTahfiz, useCurrentUser } from '@/lib/current-user'
+import { useCurrentUser } from '@/lib/current-user'
+import { can } from '@/lib/permissions'
 import { toast } from '@/lib/ui-feedback'
 import Badge from '@/components/Badge'
 import Icon from '@/components/Icon'
@@ -69,7 +70,7 @@ export default function SessionsPage() {
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const user = useCurrentUser()
-  const canManage = canManageTahfiz(user)
+  const canManage = can(user, 'halaqat.manage')
   const monthStartDay = user?.tahfiz?.month_start_day ?? 1
   const [filter, setFilterState] = useState<SessionFilter>('upcoming')
   const [selectedMonth, setSelectedMonthState] = useState('')

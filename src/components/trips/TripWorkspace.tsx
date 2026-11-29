@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { api } from '@/lib/api'
+import { can, storedUser } from '@/lib/permissions'
 import { formatDateWithWeekday } from '@/lib/format'
 import { matchesTripSearch, tripHeadcount, tripMoney, tripPaymentStatus, tripTime, type CheckStatus, type TripDetail, type TripParticipant } from '@/lib/trips'
 import { AddTripPeopleDialog, NewTripRoundDialog, ParticipantTripDialog, AddTripGroupDialog } from './TripForms'
@@ -14,6 +15,8 @@ const paymentColors = { paid: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-95
 type Tab = 'checkin' | 'roster' | 'payments'
 
 export default function TripWorkspace({ tripId }: { tripId: number }) {
+  const [canManageTrips, setCanManageTrips] = useState(true)
+  useEffect(() => setCanManageTrips(can(storedUser(), 'trips.manage')), [])
   const [data, setData] = useState<TripDetail | null>(null)
   const [roundId, setRoundId] = useState<number | undefined>()
   const [loading, setLoading] = useState(true)
@@ -121,6 +124,8 @@ export default function TripWorkspace({ tripId }: { tripId: number }) {
     <section className="glass-card overflow-hidden rounded-3xl">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-water-200/60 px-4 pt-4 sm:px-6"><div className="flex gap-1" role="tablist" aria-label="أقسام الرحلة">{([{ id: 'checkin', label: 'التحقق والحضور' }, { id: 'roster', label: 'المشاركون' }, { id: 'payments', label: 'المدفوعات' }] as const).map(item => <button role="tab" id={`trip-tab-${item.id}`} aria-selected={tab === item.id} aria-controls="trip-panel" type="button" key={item.id} onClick={() => { setTab(item.id); setQuery(''); setSelectedPeople(new Set()) }} className={`min-h-12 border-b-2 px-3 pb-3 pt-2 text-xs font-bold transition sm:px-4 sm:text-sm ${tab === item.id ? 'border-cyan-500 text-blue-700 dark:text-cyan-300' : 'border-transparent text-deep-500 hover:text-deep-800'}`}>{item.label}</button>)}</div><span className="mb-3 flex items-center gap-1.5 text-xs text-deep-500"><span className={`h-1.5 w-1.5 rounded-full ${error ? 'bg-amber-500' : 'bg-emerald-500'}`} />{busy !== null ? 'جاري الحفظ…' : `آخر تحديث ${lastRefresh}`}</span></div>
       <div id="trip-panel" role="tabpanel" aria-labelledby={`trip-tab-${tab}`} className="p-4 sm:p-6">
+        {!canManageTrips && <p className="mb-4 rounded-xl bg-water-50/80 p-3 text-xs font-semibold text-deep-600 dark:bg-slate-800/60 dark:text-slate-300">عرض فقط — تعديل الرحلة يتطلب صلاحية «إدارة الرحلات».</p>}
+        <fieldset disabled={!canManageTrips} className="contents">
         {tab === 'checkin' && !selectedRound ? <Empty title="نبدأ بالتجهيز، ثم نطمئن على الجميع" message="أضف المشاركين أولاً، ثم ابدأ تحقق الصباح. يمكنك إنشاء جولة جديدة في أي وقت أثناء الرحلة." action={!closed && <button type="button" onClick={() => setDialog(active.length ? 'round' : 'people')} className="water-btn mt-5 min-h-11 rounded-xl px-5 py-2 text-sm font-bold text-white">{active.length ? 'بدء تحقق الصباح' : 'إضافة المشاركين'}</button>} /> : <>
           {tab === 'checkin' && selectedRound && <div className="mb-5 rounded-2xl border border-water-200 bg-water-50/50 p-4 dark:bg-slate-900/30"><div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><p className="text-xs font-bold text-deep-500">{readOnlyRound ? 'سجل تحقق سابق' : 'جولة التحقق الحالية'}</p><h2 className="mt-1 text-base font-bold text-deep-900">{selectedRound.title}</h2><p className="mt-1 text-xs text-deep-500">بدأت {tripTime(selectedRound.created_at)} · {formatDateWithWeekday(selectedRound.created_at.slice(0, 10))}</p></div><label className="text-xs text-deep-500">الجولات المحفوظة<select aria-label="اختر جولة التحقق" disabled={busy !== null} value={roundId || ''} onChange={event => { setRoundId(event.target.value ? Number(event.target.value) : undefined); setQuery(''); setCheckFilter('all') }} className="surface-field mt-1.5 block min-h-11 max-w-56 rounded-xl px-3 py-2 text-sm"><option value="">الجولة الأحدث</option>{rounds.slice(1).map(round => <option key={round.id} value={round.id}>{round.title} · {tripTime(round.created_at)}</option>)}</select></label></div>
             <div className="mt-4 h-2 overflow-hidden rounded-full bg-water-200/70 dark:bg-slate-700" role="progressbar" aria-label="نسبة الموجودين" aria-valuemin={0} aria-valuemax={expected || 1} aria-valuenow={present}><div className="h-full rounded-full bg-cyan-500 transition-[width] duration-300" style={{ width: `${expected ? present / expected * 100 : 0}%` }} /></div>
@@ -154,9 +159,10 @@ export default function TripWorkspace({ tripId }: { tripId: number }) {
           })}</div>}
           {visible.length > 0 && <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-deep-500">{tab === 'checkin' ? 'تحديث تلقائي كل ١٥ ثانية. تأكد من وقت آخر تحديث قبل الانطلاق.' : 'يتم حفظ التغييرات فور تسجيلها.'}</p><button type="button" onClick={() => setCopyText(visible.map(person => person.name).join('\n'))} className="min-h-10 text-xs font-bold text-blue-700 dark:text-cyan-300">نسخ أسماء هذه القائمة</button></div>}
         </>}
+        </fieldset>
       </div>
     </section>
-    <div className="flex items-center justify-between gap-3 px-1"><p className="text-xs leading-6 text-deep-500">إدارة الرحلات متاحة لمديري التحفيظ.</p><button type="button" disabled={busy !== null} onClick={() => setConfirmStatus(true)} className="min-h-10 text-xs font-semibold text-deep-500 underline underline-offset-4">{closed ? 'إعادة فتح الرحلة' : 'إنهاء الرحلة وأرشفتها'}</button></div>
+    <div className="flex items-center justify-between gap-3 px-1"><p className="text-xs leading-6 text-deep-500">إدارة الرحلات متاحة لمن يملك صلاحية «إدارة الرحلات».</p><button type="button" disabled={busy !== null} onClick={() => setConfirmStatus(true)} className="min-h-10 text-xs font-semibold text-deep-500 underline underline-offset-4">{closed ? 'إعادة فتح الرحلة' : 'إنهاء الرحلة وأرشفتها'}</button></div>
 
     {dialog === 'people' && <AddTripPeopleDialog tripId={tripId} registeredStudentIds={registeredStudentIds} groups={groups} adults={adults} defaultGroup={groupScope !== 'all' && groupScope !== 'none' ? Number(groupScope) : null} onClose={() => setDialog(null)} onSaved={() => load(true)} />}
     {dialog === 'group' && <AddTripGroupDialog onClose={() => setDialog(null)} onSave={async name => { await api.addTripGroup(tripId, name); await load(true) }} />}

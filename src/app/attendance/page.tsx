@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api } from '@/lib/api'
+import { can } from '@/lib/permissions'
 import { formatDateWithWeekday, mediaUrl } from '@/lib/format'
 import { currentMonthValue, financialMonthValue, formatMonthPeriod, monthRange } from '@/lib/month'
 import { applyExcelTemplate, configuredExcelExportTemplates } from '@/lib/excel-templates'
@@ -388,7 +389,7 @@ export default function AttendancePage() {
   const displayStudents = useMemo(() => {
     return [...searchedStudents].sort((a, b) => a.name.localeCompare(b.name, 'ar', { sensitivity: 'base' }))
   }, [searchedStudents])
-  const canSendWarnings = user?.role === 'admin'
+  const canSendWarnings = can(user, 'students.manage')
 
   const handleApplyFilter = async (groups: FilterGroup[]) => {
     const nextGroups = cloneFilterGroups(groups)
@@ -423,7 +424,7 @@ export default function AttendancePage() {
   }
 
   const openExcelPreview = () => {
-    const canViewFinance = user?.role === 'admin' || user?.role === 'super_admin'
+    const canViewFinance = can(user, 'finance.view')
     const templates = configuredExcelExportTemplates(user?.tahfiz?.excel_export_templates)
     const sessionColumns = displaySessions.map((session) => ({
       id: `session_${session.id}`,
