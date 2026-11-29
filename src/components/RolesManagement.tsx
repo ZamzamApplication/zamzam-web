@@ -14,7 +14,8 @@ import { ErrorMsg, Modal } from '@/components/ManagementModal'
 export function canGrantRole(user: User | null, role: Pick<TahfizRole, 'permissions' | 'system_key'>): boolean {
   if (!user) return false
   if (user.role === 'super_admin') return true
-  const holdsAdmin = (user.roles || []).some(item => item.system_key === 'admin') || (!user.roles && user.role === 'admin')
+  // Memberships not linked to roles yet report roles: [] and fall back to the legacy role.
+  const holdsAdmin = user.roles?.length ? user.roles.some(item => item.system_key === 'admin') : user.role === 'admin'
   if (role.system_key === 'admin') return holdsAdmin
   const held = permissionsOf(user)
   return role.permissions.every(permission => held.has(permission))
@@ -267,7 +268,7 @@ export function RolePicker({ roles, value, onChange, disabled = false }: {
         const checked = value.includes(role.id)
         return (
           <label key={role.id} className={`flex min-h-11 items-center gap-3 rounded-xl border px-3 py-2 text-sm ${checked ? 'border-cyan-300 bg-cyan-50/60 dark:border-cyan-800 dark:bg-cyan-950/30' : 'border-water-200/70'} ${grantable ? 'cursor-pointer' : 'opacity-50'}`}>
-            <input type="checkbox" className="h-5 w-5 shrink-0 accent-cyan-600" checked={checked} disabled={!grantable && !checked} onChange={() => toggle(role.id)} />
+            <input type="checkbox" className="h-5 w-5 shrink-0 accent-cyan-600" checked={checked} disabled={!grantable} onChange={() => toggle(role.id)} />
             <span className="font-medium text-deep-800">{role.name}</span>
             {!grantable && <span className="ms-auto text-xs text-deep-500">يتطلب صلاحيات لا تملكها</span>}
           </label>

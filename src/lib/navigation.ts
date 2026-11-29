@@ -40,7 +40,12 @@ const NAV = {
 
 /** Session sub-tabs the user can open. */
 export function sessionTabsFor(user: User): NavItem[] {
-  return SESSION_SECTION_TABS.filter(item => item.href === '/sessions' ? can(user, 'halaqat.view') : can(user, 'reports.view'))
+  return SESSION_SECTION_TABS.filter(item => {
+    if (item.href === '/reports') return can(user, 'reports.view')
+    // The attendance log reads sessions as well as reports.
+    if (item.href === '/attendance') return can(user, 'reports.view') && can(user, 'halaqat.view')
+    return can(user, 'halaqat.view')
+  })
 }
 
 /** Every destination the user's permissions can reach, in nav order. */
@@ -60,14 +65,17 @@ export function navItemsFor(user: User): NavItem[] {
 /** Where the user lands after signing in or when a page is out of reach. */
 export function homePathFor(user: User): string {
   if (user.role === 'super_admin' && !user.tahfiz_id) return '/platform'
-  return navItemsFor(user)[0]?.href || '/dashboard'
+  return navItemsFor(user)[0]?.href || reachablePathsFor(user)[0] || '/dashboard'
 }
 
 /** Every path prefix the user may open (nav destinations plus their sub-pages). */
 export function reachablePathsFor(user: User): string[] {
-  const paths = navItemsFor(user).flatMap(item => [item.href, ...(item.matches || [])])
+  // Only real destinations count; nav "matches" are for highlighting, not access.
+  const paths = navItemsFor(user).map(item => item.href)
+  if (can(user, 'finance.view')) paths.push('/subscriptions')
   if (can(user, 'audit.view')) paths.push('/audit-log')
-  if (can(user, 'reports.view')) paths.push('/attendance', '/reports')
+  if (can(user, 'reports.view')) paths.push('/reports')
+  if (can(user, 'reports.view') && can(user, 'halaqat.view')) paths.push('/attendance')
   if (canAny(user, 'halaqat.view', 'students.view')) paths.push('/students')
   if (can(user, 'registration.manage')) paths.push('/registration')
   return [...new Set(paths)]

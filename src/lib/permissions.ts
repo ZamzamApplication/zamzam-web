@@ -47,7 +47,7 @@ export function canAny(user: PermissionHolder | null | undefined, ...permissions
 }
 
 /** Areas that live under "الإدارة". */
-export const MANAGE_PERMISSIONS: Permission[] = ['students.view', 'staff.manage', 'registration.manage', 'halaqat.manage']
+export const MANAGE_PERMISSIONS: Permission[] = ['students.view', 'staff.manage', 'registration.manage']
 
 export function canOpenManage(user: PermissionHolder | null | undefined) {
   return canAny(user, ...MANAGE_PERMISSIONS)

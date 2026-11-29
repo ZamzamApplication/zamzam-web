@@ -14,7 +14,7 @@ import FeedbackHost from '@/components/FeedbackHost'
 import PwaRegistration from '@/components/PwaRegistration'
 import TahfizSwitcher from '@/components/TahfizSwitcher'
 import Icon from '@/components/Icon'
-import { BrandMark, DesktopNavLinks, MobileBottomNav, SESSION_SECTION_TABS, SectionTabs, ThemeToggle, homePathFor, isPathAllowed, mobileNavFor, navItemsFor, sessionTabsFor } from '@/components/AppNavigation'
+import { BrandMark, DesktopNavLinks, MobileBottomNav, SESSION_SECTION_TABS, SectionTabs, ThemeToggle, homePathFor, isPathAllowed, mobileNavFor, reachablePathsFor, sessionTabsFor } from '@/components/AppNavigation'
 import TahfizInitialSettingsFields, { DEFAULT_INITIAL_TAHFIZ_SETTINGS, type TahfizInitialSettings } from '@/components/TahfizInitialSettingsFields'
 
 const cairoFont = Cairo({ subsets: ['arabic'], display: 'swap', variable: '--font-cairo' })
@@ -249,7 +249,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
   const sectionTabs = user ? sessionTabsFor(user) : []
   const showSectionTabs = sectionTabs.length > 1 && SESSION_SECTION_TABS.some(item => item.href === pathname)
-  const hasNoAccess = !!user && user.role !== 'super_admin' && user.tahfiz?.status === 'active' && navItemsFor(user).length === 0
+  const hasNoAccess = !!user && user.role !== 'super_admin' && user.tahfiz?.status === 'active' && reachablePathsFor(user).length === 0
 
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>

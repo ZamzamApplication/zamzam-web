@@ -51,6 +51,21 @@ describe('navigation by permission', () => {
     expect(isPathAllowed(staff, '/settings')).toBe(false)
   })
 
+  it('only allows pages the permissions really cover', () => {
+    const recorder = user(['halaqat.view', 'halaqat.record'])
+    expect(isPathAllowed(recorder, '/reports')).toBe(false)
+    expect(isPathAllowed(recorder, '/attendance')).toBe(false)
+    expect(isPathAllowed(recorder, '/sessions')).toBe(true)
+    const halaqatManager = user(['halaqat.view', 'halaqat.record', 'halaqat.manage'])
+    expect(hrefs(navItemsFor(halaqatManager))).not.toContain('/manage')
+    const reporter = user(['reports.view'])
+    expect(homePathFor(reporter)).toBe('/reports')
+    expect(isPathAllowed(reporter, '/attendance')).toBe(false)
+    const auditor = user(['audit.view'])
+    expect(navItemsFor(auditor)).toEqual([])
+    expect(homePathFor(auditor)).toBe('/audit-log')
+  })
+
   it('falls back to legacy roles when an older API sends no permissions', () => {
     expect(hrefs(navItemsFor(user(undefined, 'auditor')))).toEqual(['/finance'])
     expect(hrefs(navItemsFor(user(undefined, 'admin')))).toContain('/settings')

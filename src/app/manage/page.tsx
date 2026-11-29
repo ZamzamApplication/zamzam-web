@@ -6,7 +6,7 @@ import StudentRegistrationManagement from '@/components/StudentRegistrationManag
 import StudentsTableView from '@/components/StudentsTableView'
 import RolesManagement, { RolePicker, canGrantRole } from '@/components/RolesManagement'
 import { useCurrentUser } from '@/lib/current-user'
-import { can, canAny, roleNames } from '@/lib/permissions'
+import { can, canOpenManage, roleNames } from '@/lib/permissions'
 import Link from 'next/link'
 import { api } from '@/lib/api'
 import { mediaUrl } from '@/lib/format'
@@ -1395,7 +1395,7 @@ function StudentStatusTabs({
 
 // ─── Warnings Tab ────────────────────────────────────────────────────────────
 
-function WarningsTab({ sheikhs }: { sheikhs: SheikhInfo[] }) {
+function WarningsTab({ sheikhs, canSend }: { sheikhs: SheikhInfo[]; canSend: boolean }) {
   const router = useRouter()
   const [warnings, setWarnings] = useState<WarningRow[]>([])
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
@@ -1467,13 +1467,13 @@ function WarningsTab({ sheikhs }: { sheikhs: SheikhInfo[] }) {
           <option value="">كل الشيوخ</option>
           {sheikhs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <button
+        {canSend && <button
           onClick={handleSend}
           disabled={selectedIds.size === 0 || sending}
           className="water-btn text-white px-4 py-2 rounded-xl text-sm font-medium disabled:opacity-50"
         >
           {sending ? 'جاري الإرسال...' : `إرسال المحدد (${selectedIds.size})`}
-        </button>
+        </button>}
       </div>
 
       {result && (
@@ -1492,7 +1492,7 @@ function WarningsTab({ sheikhs }: { sheikhs: SheikhInfo[] }) {
             <thead>
               <tr className="bg-water-100/30 border-b border-water-200/30">
                 <th className="px-3 py-3 text-right">
-                  <input type="checkbox" checked={selectedIds.size === warnings.length && warnings.length > 0} onChange={toggleAll} className="rounded" />
+                  <input type="checkbox" disabled={!canSend} checked={selectedIds.size === warnings.length && warnings.length > 0} onChange={toggleAll} className="rounded" />
                 </th>
                 <th className="px-3 py-3 text-right text-deep-600 font-medium">#</th>
                 <th className="px-3 py-3 text-right text-deep-600 font-medium">الطالب</th>
@@ -1506,7 +1506,7 @@ function WarningsTab({ sheikhs }: { sheikhs: SheikhInfo[] }) {
               {warnings.map((w) => (
                 <tr key={w.id} className="hover:bg-water-100/30">
                   <td className="px-3 py-3">
-                    <input type="checkbox" checked={selectedIds.has(w.id)} onChange={() => toggleSelect(w.id)} className="rounded" />
+                    <input type="checkbox" disabled={!canSend} checked={selectedIds.has(w.id)} onChange={() => toggleSelect(w.id)} className="rounded" />
                   </td>
                   <td className="px-3 py-3 text-deep-800 font-medium">{w.warning_number}</td>
                   <td className="px-3 py-3 text-deep-800">
@@ -1587,7 +1587,7 @@ function ManageContent() {
   }
 
   useEffect(() => {
-    if (me && !canAny(me, 'students.view', 'staff.manage', 'registration.manage', 'halaqat.manage')) router.replace('/dashboard')
+    if (me && !canOpenManage(me)) router.replace('/dashboard')
   }, [me, router])
 
   const toggleSheikh = (id: number) => {
@@ -1701,6 +1701,14 @@ function ManageContent() {
     await api.deleteStudent(deleteConfirm.studentId, deleteSessions)
     setDeleteConfirm(null)
     load()
+  }
+
+  /** Mirrors the server: members can only be edited by someone who could grant all their roles. */
+  const canManageMember = (member: UserInfo) => {
+    const memberRoles = member.roles?.length
+      ? member.roles.map(role => roles.find(item => item.id === role.id) || { ...role, permissions: [] })
+      : roles.filter(role => role.system_key === member.role)
+    return memberRoles.every(role => canGrantRole(me, role))
   }
 
   const handleDeleteUser = async (id: number) => {
@@ -1884,10 +1892,10 @@ function ManageContent() {
                       ))}
                       {u.is_owner && <span className="text-xs text-deep-500">المالك</span>}
                     </div>
-                    <div className="flex gap-2">
+                    {canManageMember(u) && <div className="flex gap-2">
                       <button onClick={() => setEditUser(u)} className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition">تعديل</button>
                       <button onClick={() => handleDeleteUser(u.id)} className="text-xs text-red-400 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 transition">حذف</button>
-                    </div>
+                    </div>}
                   </div>
                 ))}
               </div>
@@ -1898,7 +1906,7 @@ function ManageContent() {
 
       {/* ─── Warnings Tab ────────────────────────────────────────────────── */}
       {activeTab === 'warnings' && canViewStudents && (
-        <WarningsTab sheikhs={sheikhs} />
+        <WarningsTab sheikhs={sheikhs} canSend={canManageStudents} />
       )}
 
       {/* Modals */}

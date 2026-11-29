@@ -97,7 +97,7 @@ export default function TahfizSwitcher({
                     <span className="block truncate text-sm font-bold text-deep-900">{membership.tahfiz_name}</span>
                     <span className="mt-1 flex items-center gap-1.5">
                       <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${
-                        (membership.roles?.some(role => role.system_key === 'admin') ?? membership.role === 'admin')
+                        (membership.roles?.length ? membership.roles.some(role => role.system_key === 'admin') : membership.role === 'admin')
                           ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-200'
                           : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200'
                       }`}>

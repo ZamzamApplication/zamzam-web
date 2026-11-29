@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api } from '@/lib/api'
-import { can, storedUser } from '@/lib/permissions'
+import { useCurrentUser } from '@/lib/current-user'
+import { can } from '@/lib/permissions'
 import { formatDateWithWeekday } from '@/lib/format'
 import { tripMoney, type Trip } from '@/lib/trips'
 import { CreateTripDialog } from '@/components/trips/TripForms'
@@ -16,8 +17,7 @@ export default function TripsPage() {
   const [error, setError] = useState('')
   const [create, setCreate] = useState(false)
   const [showCompleted, setShowCompleted] = useState(false)
-  const [canManageTrips, setCanManageTrips] = useState(false)
-  useEffect(() => setCanManageTrips(can(storedUser(), 'trips.manage')), [])
+  const canManageTrips = can(useCurrentUser(), 'trips.manage')
   const router = useRouter()
   const load = useCallback(async () => {
     setLoading(true); setError('')
