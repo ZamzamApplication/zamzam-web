@@ -6,6 +6,7 @@ import { matchesTripSearch } from '@/lib/trips'
 import { TripDialog, tripField } from '@/components/trips/TripForms'
 import { addDays, arabicNumber, localToday, type Competition, type CompetitionInput, type CompetitionStudent } from '@/lib/competitions'
 import type { SheikhInfo, StudentCategory } from '@/lib/types'
+import { studentStatusClass } from '@/lib/student-status'
 
 const primary = 'water-btn min-h-11 rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50'
 
@@ -96,7 +97,7 @@ export function AddCompetitorsDialog({ competitionId, existingStudentIds, onClos
     } catch (err: any) { setError(err.message || 'تعذر إضافة المشاركين') } finally { setBusy(false) }
   }
   const tabs: { key: AddMode; label: string }[] = [{ key: 'sheikhs', label: 'حسب الحلقة' }, { key: 'categories', label: 'حسب التصنيف' }, { key: 'students', label: 'طلاب بالاسم' }]
-  const row = (id: number, title: string, detail: string) => <label key={id} className={`flex min-h-14 cursor-pointer items-center gap-3 border-b border-water-200/40 px-3 py-2.5 last:border-0 ${picked[mode].has(id) ? 'bg-amber-50 dark:bg-amber-950/30' : 'hover:bg-water-50 dark:hover:bg-slate-800'}`}><input type="checkbox" checked={picked[mode].has(id)} onChange={() => toggle(id)} className="h-5 w-5 accent-amber-500" /><span className="min-w-0"><span className="block text-sm font-bold">{title}</span><span className="mt-0.5 block text-xs text-deep-500">{detail}</span></span></label>
+  const row = (id: number, title: string, detail: string, status?: string) => <label key={id} className={`flex min-h-14 cursor-pointer items-center gap-3 border-b border-water-200/40 px-3 py-2.5 last:border-0 ${picked[mode].has(id) ? 'bg-amber-50 dark:bg-amber-950/30' : 'hover:bg-water-50 dark:hover:bg-slate-800'}`}><input type="checkbox" checked={picked[mode].has(id)} onChange={() => toggle(id)} className="h-5 w-5 accent-amber-500" /><span className="min-w-0 flex-1"><span className="block text-sm font-bold">{title}</span><span className="mt-0.5 block text-xs text-deep-500">{detail}</span></span>{status && <span className={`shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold ${studentStatusClass(status)}`}>{status}</span>}</label>
   return <TripDialog title="إضافة المتسابقين" subtitle="أضف حلقة كاملة أو تصنيفاً بضغطة واحدة، أو اختر طلاباً بعينهم." onClose={onClose} busy={busy}>
     <div className="mb-4 flex rounded-xl bg-water-100/60 p-1 dark:bg-slate-900" role="tablist">{tabs.map(tab => <button key={tab.key} type="button" role="tab" aria-selected={mode === tab.key} onClick={() => setMode(tab.key)} className={`min-h-11 flex-1 rounded-xl text-xs font-bold sm:text-sm ${mode === tab.key ? 'bg-white shadow-sm dark:bg-slate-700' : 'text-deep-500'}`}>{tab.label}{picked[tab.key].size > 0 && ` (${picked[tab.key].size})`}</button>)}</div>
     {mode === 'students' && <input autoFocus aria-label="ابحث عن طالب" placeholder="ابحث بالاسم أو اسم الشيخ…" value={query} onChange={e => setQuery(e.target.value)} className={`${tripField} mb-3`} />}
@@ -104,7 +105,7 @@ export function AddCompetitorsDialog({ competitionId, existingStudentIds, onClos
       {loading ? <p className="p-6 text-center text-sm text-deep-500">جاري التحميل…</p>
         : mode === 'sheikhs' ? (sheikhs.length ? sheikhs.map(s => row(s.id, s.name, `${arabicNumber(countBy(st => st.sheikh_id === s.id))} طالب غير مضاف`)) : <p className="p-6 text-center text-sm text-deep-500">لا توجد حلقات.</p>)
         : mode === 'categories' ? (categories.length ? categories.map(c => row(c.id, c.name, `${arabicNumber(countBy(st => st.category_ids.includes(c.id)))} طالب غير مضاف`)) : <p className="p-6 text-center text-sm text-deep-500">لا توجد تصنيفات بعد.</p>)
-        : (searchResults.length ? searchResults.slice(0, 300).map(s => row(s.id, s.name, s.sheikh_name || 'بدون شيخ')) : <p className="p-6 text-center text-sm text-deep-500">لا يوجد طلاب متاحون.</p>)}
+        : (searchResults.length ? searchResults.slice(0, 300).map(s => row(s.id, s.name, s.sheikh_name || 'بدون شيخ', s.status)) : <p className="p-6 text-center text-sm text-deep-500">لا يوجد طلاب متاحون.</p>)}
     </div>
     <FormError error={error} />
     <div className="mt-5 flex items-center justify-between gap-3"><span className="text-sm text-deep-500">{arabicNumber(resolved.length)} طالب جديد سيُضاف</span><button disabled={busy || resolved.length === 0} onClick={save} className={primary}>{busy ? 'جاري الإضافة…' : 'إضافة'}</button></div>

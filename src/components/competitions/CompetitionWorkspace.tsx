@@ -9,6 +9,7 @@ import RegistrationQr from '@/components/RegistrationQr'
 import ScrollableTable from '@/components/ScrollableTable'
 import TrophyCup from '@/components/competitions/TrophyCup'
 import StudentAvatar from '@/components/competitions/StudentAvatar'
+import StandingsExportDialog from '@/components/competitions/StandingsExportDialog'
 import { AddCompetitorsDialog, CompetitionFormDialog } from '@/components/competitions/CompetitionForms'
 import { matchesTripSearch } from '@/lib/trips'
 import {
@@ -18,6 +19,7 @@ import {
 import { getArabicDay } from '@/lib/format'
 
 type Tab = 'day' | 'grid' | 'standings'
+type DoneFilter = 'all' | 'done' | 'not_done'
 
 export default function CompetitionWorkspace({ competitionId }: { competitionId: number }) {
   const [detail, setDetail] = useState<CompetitionDetail | null>(null)
@@ -27,8 +29,9 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const [tab, setTab] = useState<Tab>('day')
   const [day, setDay] = useState(localToday())
   const [query, setQuery] = useState('')
+  const [doneFilter, setDoneFilter] = useState<DoneFilter>('all')
   const [pending, setPending] = useState<Set<string>>(new Set())
-  const [dialog, setDialog] = useState<'settings' | 'add' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'add' | 'export' | null>(null)
   const [confirm, setConfirm] = useState<{ kind: 'end' } | { kind: 'remove'; id: number; name: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [showQr, setShowQr] = useState(false)
@@ -55,9 +58,19 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const { competition, participants, standings } = detail
   const today = localToday()
   const canRecord = competition.status === 'active'
-  const visible = participants.filter(p => matchesTripSearch({ name: p.name, phone: '', student_code: '', sheikh_name: '' }, query))
+  const searched = participants.filter(p => matchesTripSearch({ name: p.name, phone: '', student_code: '', sheikh_name: '' }, query))
+  // Rows still saving stay put so a tap doesn't make the student vanish from a filtered list mid-request.
+  const visible = doneFilter === 'all' ? searched : searched.filter(p => {
+    const key = entryKey(p.id, day)
+    return pending.has(key) || done.has(key) === (doneFilter === 'done')
+  })
   const markable = visible.filter(p => p.can_record)
   const doneCount = participants.filter(p => done.has(entryKey(p.id, day))).length
+  const doneFilters: { key: DoneFilter; label: string; count: number }[] = [
+    { key: 'all', label: 'الكل', count: participants.length },
+    { key: 'done', label: 'أنجزوا', count: doneCount },
+    { key: 'not_done', label: 'لم ينجزوا', count: participants.length - doneCount },
+  ]
   const latestAllowed = addDays(today, 1) < competition.end_date ? addDays(today, 1) : competition.end_date
   const token = publicToken(competition.public_url)
   const shareUrl = token && typeof window !== 'undefined' ? `${window.location.origin}/leaderboard/${token}` : ''
@@ -159,6 +172,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
           <input aria-label="ابحث عن متسابق" placeholder="ابحث بالاسم…" value={query} onChange={e => setQuery(e.target.value)} className="surface-field min-h-11 flex-1 rounded-xl px-3 text-sm" />
           {canRecord && <div className="flex gap-2"><button type="button" onClick={() => record(markable.filter(p => !done.has(entryKey(p.id, day))).map(p => p.id), day, true)} disabled={!markable.some(p => !done.has(entryKey(p.id, day)))} className="water-btn min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-bold text-white disabled:opacity-40">✓ تحديد الكل</button><button type="button" onClick={() => record(markable.filter(p => done.has(entryKey(p.id, day))).map(p => p.id), day, false)} disabled={!markable.some(p => done.has(entryKey(p.id, day)))} className="water-btn-outline min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-bold disabled:opacity-40">إلغاء الكل</button></div>}
         </div>
+        <div className="mt-3 flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="radiogroup" aria-label="تصفية حسب الإنجاز في هذا اليوم">{doneFilters.map(item => <button key={item.key} type="button" role="radio" aria-checked={doneFilter === item.key} onClick={() => setDoneFilter(item.key)} className={`min-h-11 flex-1 rounded-xl px-2 text-sm font-bold transition ${doneFilter === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label} <span className="text-xs font-normal">({arabicNumber(item.count)})</span></button>)}</div>
         {!canRecord && <p className="mt-3 text-xs text-deep-500">{competition.status === 'draft' ? 'يبدأ التسجيل بعد إطلاق المسابقة.' : 'انتهت المسابقة؛ التسجيل مغلق.'}</p>}
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">{visible.map(p => {
           const key = entryKey(p.id, day), checked = done.has(key), saving = pending.has(key), enabled = canRecord && p.can_record
@@ -168,11 +182,13 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
             {saving && <span className="h-4 w-4 animate-spin rounded-full border-2 border-water-200 border-t-water-600" aria-label="جاري الحفظ" />}
           </button></li>
         })}</ul>
+        {visible.length === 0 && <p className="mt-4 py-6 text-center text-sm text-deep-500">{query ? 'لا توجد نتائج مطابقة.' : doneFilter === 'done' ? 'لم ينجز أحد التحدي في هذا اليوم بعد.' : doneFilter === 'not_done' ? 'أنجز الجميع التحدي في هذا اليوم 🎉' : 'لا يوجد متسابقون.'}</p>}
       </section>
       : tab === 'grid' ? <GridView detail={detail} done={done} pending={pending} canRecord={canRecord} today={today} onToggle={(id, date, value) => record([id], date, value)} />
-      : <StandingsView standings={standings} threshold={competition.completion_threshold} isAdmin={isAdmin && competition.status !== 'ended'} onRemove={(id, name) => setConfirm({ kind: 'remove', id, name })} />}
+      : <StandingsView standings={standings} threshold={competition.completion_threshold} isAdmin={isAdmin && competition.status !== 'ended'} onRemove={(id, name) => setConfirm({ kind: 'remove', id, name })} onExport={() => setDialog('export')} />}
 
     {dialog === 'settings' && <CompetitionFormDialog competition={competition} onClose={() => setDialog(null)} onSaved={async () => { setDialog(null); await load(true); flash('تم حفظ الإعدادات') }} />}
+    {dialog === 'export' && <StandingsExportDialog competition={competition} standings={standings} onClose={() => setDialog(null)} />}
     {dialog === 'add' && <AddCompetitorsDialog competitionId={competition.id} existingStudentIds={new Set(participants.flatMap(p => p.student_id === null ? [] : [p.student_id]))} onClose={() => setDialog(null)} onSaved={async message => { await load(true); flash(message) }} />}
     <ConfirmDialog open={confirm?.kind === 'end'} title="إنهاء المسابقة؟" message="ستُجمَّد النتائج ويُغلق التسجيل، وتتحول اللوحة العامة إلى النتائج النهائية. يمكنك إعادة فتحها لاحقاً." confirmLabel="إنهاء المسابقة" onConfirm={() => changeStatus('ended')} onClose={() => setConfirm(null)} />
     <ConfirmDialog open={confirm?.kind === 'remove'} busy={busy} title="إزالة المتسابق؟" message={confirm?.kind === 'remove' ? `ستُحذف كل أيام ${confirm.name} المسجلة في هذه المسابقة نهائياً.` : ''} confirmLabel="إزالة" onConfirm={() => confirm?.kind === 'remove' && removeParticipant(confirm.id)} onClose={() => setConfirm(null)} />
@@ -212,9 +228,10 @@ export function Podium({ rows, showPhotos = false }: { rows: { name: string; poi
   </li>)}</ol>
 }
 
-function StandingsView({ standings, threshold, isAdmin, onRemove }: { standings: CompetitionStanding[]; threshold: number | null; isAdmin: boolean; onRemove: (id: number, name: string) => void }) {
+function StandingsView({ standings, threshold, isAdmin, onRemove, onExport }: { standings: CompetitionStanding[]; threshold: number | null; isAdmin: boolean; onRemove: (id: number, name: string) => void; onExport: () => void }) {
   const anyPoints = standings.some(row => row.points > 0)
   return <section className="glass-card space-y-6 rounded-3xl p-4 sm:p-6">
+    <div className="flex justify-end"><button type="button" onClick={onExport} className="water-btn-outline min-h-11 rounded-xl px-4 text-sm font-bold">🖼️ تصدير صورة</button></div>
     {anyPoints ? <Podium rows={standings} /> : <p className="py-6 text-center text-sm text-deep-500">لم تُسجل أي نقاط بعد. ستظهر منصة التتويج مع أول تسجيل.</p>}
     <ScrollableTable>
       <table className="min-w-full text-sm" aria-label="ترتيب المتسابقين">

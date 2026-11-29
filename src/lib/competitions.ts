@@ -42,7 +42,7 @@ export interface CompetitionDetail {
   entries: CompetitionEntry[]
   standings: CompetitionStanding[]
 }
-export interface CompetitionStudent { id: number; name: string; sheikh_id: number | null; sheikh_name: string; category_ids: number[] }
+export interface CompetitionStudent { id: number; name: string; sheikh_id: number | null; sheikh_name: string; status: string; category_ids: number[] }
 
 export interface PublicLeaderboardRow { rank: number; trophy: Trophy | null; name: string; points: number; days: number; best_streak: number; completed: boolean; photo?: string | null }
 export interface PublicLeaderboard {
