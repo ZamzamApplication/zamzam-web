@@ -119,8 +119,8 @@ export const api = {
   setCompetitionPublicLink(id: number, enabled: boolean, regenerate: boolean, expectedVersion: number) {
     return request<import('./competitions').Competition>(`/competitions/${id}/public-link`, { method: 'POST', body: JSON.stringify({ enabled, regenerate, expected_version: expectedVersion }) })
   },
-  setCompetitionWhatsApp(id: number, groupId: string | null, sendTime: string | null, timezone: string) {
-    return request<import('./competitions').Competition>(`/competitions/${id}/whatsapp`, { method: 'PUT', body: JSON.stringify({ group_id: groupId, send_time: sendTime, timezone }) })
+  setCompetitionWhatsApp(id: number, groupId: string | null, sendTime: string | null, timezone: string, caption: string | null) {
+    return request<import('./competitions').Competition>(`/competitions/${id}/whatsapp`, { method: 'PUT', body: JSON.stringify({ group_id: groupId, send_time: sendTime, timezone, caption }) })
   },
   sendCompetitionWhatsApp(id: number) {
     return request<{ ok: boolean }>(`/competitions/${id}/whatsapp/send`, { method: 'POST' })

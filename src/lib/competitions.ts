@@ -24,6 +24,8 @@ export interface Competition {
   whatsapp_timezone?: string
   whatsapp_last_sent_on?: string | null
   whatsapp_last_error?: string | null
+  /** Caption template with {المسابقة} {التاريخ} {الرابط}; null uses the default. */
+  whatsapp_caption?: string | null
   participant_count?: number
 }
 
