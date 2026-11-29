@@ -168,7 +168,7 @@ function RoleEditor({ role, catalog, onClose, onSaved }: {
   )
 }
 
-export default function RolesManagement() {
+export default function RolesManagement({ onChanged }: { onChanged?: () => void } = {}) {
   const user = useCurrentUser()
   const [roles, setRoles] = useState<TahfizRole[]>([])
   const [catalog, setCatalog] = useState<PermissionCatalog | null>(null)
@@ -197,6 +197,7 @@ export default function RolesManagement() {
       await api.deleteRole(role.id)
       toast('تم حذف الدور', { tone: 'success' })
       await load()
+      onChanged?.()
     } catch (err: any) {
       const detail = err.detail as { code?: string; members?: { username: string }[]; pending_invitations?: number } | undefined
       if (detail?.code === 'role_in_use') {
@@ -243,7 +244,7 @@ export default function RolesManagement() {
         })}
       </div>
       {editing !== undefined && (
-        <RoleEditor role={editing} catalog={catalog} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void load() }} />
+        <RoleEditor role={editing} catalog={catalog} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void load(); onChanged?.() }} />
       )}
     </div>
   )

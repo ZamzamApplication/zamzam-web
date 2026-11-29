@@ -6,10 +6,10 @@ import Link from 'next/link'
 import { api } from '@/lib/api'
 import { configuredAbsentStatus, configuredAttendanceStatuses, configuredPresentStatus } from '@/lib/attendance'
 import { configuredExcelExportTemplates, DEFAULT_EXCEL_EXPORT_TEMPLATES, type ExcelExportTemplates } from '@/lib/excel-templates'
-import type { Circle, SheikhInfo, StudentCategory, TahfizInvitation, TahfizRole } from '@/lib/types'
+import type { Circle, SheikhInfo, StudentCategory, TahfizInvitation, TahfizRole, User } from '@/lib/types'
 import { useCurrentUser } from '@/lib/current-user'
 import { can, roleNames, storedUser } from '@/lib/permissions'
-import { RolePicker } from '@/components/RolesManagement'
+import { RolePicker, canGrantRole } from '@/components/RolesManagement'
 import type { WardCategory } from '@/lib/types'
 import { PROGRESS_CATEGORY_OPTIONS, canAddProgressCategory, isCustomProgressCategory, progressCategoryLabel } from '@/components/TahfizInitialSettingsFields'
 import AsyncState from '@/components/AsyncState'
@@ -210,7 +210,7 @@ export default function TahfizSettingsPage() {
     setInvitations(invitationRows)
     setSheikhs(sheikhRows)
     setInvitationRoles(roleRows)
-    setInvitationRoleIds(current => current.length ? current : roleRows.filter(role => role.system_key === 'sheikh').map(role => role.id))
+    setInvitationRoleIds(current => current.length ? current : roleRows.filter(role => role.system_key === 'sheikh' && canGrantRole(storedUser() as User | null, role)).map(role => role.id))
   }
 
   useEffect(() => {

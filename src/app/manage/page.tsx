@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import StudentRegistrationManagement from '@/components/StudentRegistrationManagement'
 import StudentsTableView from '@/components/StudentsTableView'
-import RolesManagement, { RolePicker } from '@/components/RolesManagement'
+import RolesManagement, { RolePicker, canGrantRole } from '@/components/RolesManagement'
 import { useCurrentUser } from '@/lib/current-user'
 import { can, canAny, roleNames } from '@/lib/permissions'
 import Link from 'next/link'
@@ -15,7 +15,7 @@ import { configuredAttendanceStatuses } from '@/lib/attendance'
 import { formatQuranRange } from '@/lib/quran'
 import { filterDestinationSheikhs, filterMoveStudents } from '@/lib/move-student'
 import { alphabetizeStudents, moveStudentWithinStatus, orderStudents } from '@/lib/student-order'
-import type { Circle, ExcusedPeriodInfo, ExcusedWeekdayInfo, QuranProgressEntry, QuranProgressRevision, QuranProgressTrendPoint, QuranRangeType, SheikhDeletionPreview, SheikhInfo, SheikhStudentDeletionResolution, StudentCategory, StudentGoal, StudentInfo, TahfizInvitation, TahfizRole, UserInfo, WarningInfo, WarningRow, WhatsAppGroup } from '@/lib/types'
+import type { Circle, ExcusedPeriodInfo, ExcusedWeekdayInfo, QuranProgressEntry, QuranProgressRevision, QuranProgressTrendPoint, QuranRangeType, SheikhDeletionPreview, SheikhInfo, SheikhStudentDeletionResolution, StudentCategory, StudentGoal, StudentInfo, TahfizInvitation, TahfizRole, User, UserInfo, WarningInfo, WarningRow, WhatsAppGroup } from '@/lib/types'
 import AsyncState from '@/components/AsyncState'
 import StudentCustomFieldsEditor from '@/components/StudentCustomFieldsEditor'
 import { progressCategoryLabel } from '@/components/TahfizInitialSettingsFields'
@@ -492,9 +492,10 @@ function AddStudentModal({ sheikhId, sheikhName, onClose, onCreated }: { sheikhI
 
 // ─── User Modals ────────────────────────────────────────────────────────────
 
-function defaultRoleIds(roles: TahfizRole[], legacy: 'admin' | 'sheikh' | 'auditor' = 'sheikh') {
+/** Pre-select the built-in role only when the current user may grant it. */
+function defaultRoleIds(roles: TahfizRole[], me: User | null, legacy: 'admin' | 'sheikh' | 'auditor' = 'sheikh') {
   const match = roles.find(role => role.system_key === legacy)
-  return match ? [match.id] : []
+  return match && canGrantRole(me, match) ? [match.id] : []
 }
 
 function SheikhLinkSelect({ sheikhs, value, onChange }: { sheikhs: SheikhInfo[]; value: number | null; onChange: (value: number | null) => void }) {
@@ -511,7 +512,8 @@ function SheikhLinkSelect({ sheikhs, value, onChange }: { sheikhs: SheikhInfo[];
 }
 
 function InviteUserModal({ sheikhs, roles, onClose }: { sheikhs: SheikhInfo[]; roles: TahfizRole[]; onClose: () => void }) {
-  const [roleIds, setRoleIds] = useState<number[]>(() => defaultRoleIds(roles))
+  const me = useCurrentUser()
+  const [roleIds, setRoleIds] = useState<number[]>(() => defaultRoleIds(roles, me))
   const [sheikhId, setSheikhId] = useState<number | null>(null)
   const [invitations, setInvitations] = useState<TahfizInvitation[]>([])
   const [createdLink, setCreatedLink] = useState('')
@@ -608,7 +610,8 @@ function InviteUserModal({ sheikhs, roles, onClose }: { sheikhs: SheikhInfo[]; r
 function AddUserModal({ sheikhs, roles, onClose, onCreated }: { sheikhs: SheikhInfo[]; roles: TahfizRole[]; onClose: () => void; onCreated: () => void }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [roleIds, setRoleIds] = useState<number[]>(() => defaultRoleIds(roles))
+  const me = useCurrentUser()
+  const [roleIds, setRoleIds] = useState<number[]>(() => defaultRoleIds(roles, me))
   const [sheikhId, setSheikhId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -649,7 +652,7 @@ function AddUserModal({ sheikhs, roles, onClose, onCreated }: { sheikhs: SheikhI
 function EditUserModal({ user, sheikhs, roles, onClose, onUpdated }: { user: UserInfo; sheikhs: SheikhInfo[]; roles: TahfizRole[]; onClose: () => void; onUpdated: () => void }) {
   const me = useCurrentUser()
   const isSelf = me?.id === user.id
-  const initialRoleIds = user.roles?.length ? user.roles.map(role => role.id) : defaultRoleIds(roles, user.role)
+  const initialRoleIds = user.roles?.length ? user.roles.map(role => role.id) : (roles.find(role => role.system_key === user.role) ? [roles.find(role => role.system_key === user.role)!.id] : [])
   const [username, setUsername] = useState(user.username)
   const [password, setPassword] = useState('')
   const [roleIds, setRoleIds] = useState<number[]>(initialRoleIds)
@@ -1757,7 +1760,7 @@ function ManageContent() {
       </div>
 
       {activeTab === 'registration' && canManageRegistration && <StudentRegistrationManagement />}
-      {activeTab === 'roles' && canManageStaff && <RolesManagement />}
+      {activeTab === 'roles' && canManageStaff && <RolesManagement onChanged={() => void load(true)} />}
 
       {/* ─── Sheikhs & Students Tab ─────────────────────────────────────── */}
       {activeTab === 'sheikhs' && canSeeSheikhsTab && (
