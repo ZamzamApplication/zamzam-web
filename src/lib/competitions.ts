@@ -18,6 +18,12 @@ export interface Competition {
   updated_at: string
   /** Present for administrators only. */
   public_url?: string | null
+  /** Daily WhatsApp standings image (administrators only). */
+  whatsapp_group_id?: string | null
+  whatsapp_send_time?: string | null
+  whatsapp_timezone?: string
+  whatsapp_last_sent_on?: string | null
+  whatsapp_last_error?: string | null
   participant_count?: number
 }
 

@@ -9,6 +9,7 @@ import RegistrationQr from '@/components/RegistrationQr'
 import ScrollableTable from '@/components/ScrollableTable'
 import TrophyCup from '@/components/competitions/TrophyCup'
 import StudentAvatar from '@/components/competitions/StudentAvatar'
+import CompetitionWhatsAppCard from '@/components/competitions/CompetitionWhatsAppCard'
 import StandingsExportDialog from '@/components/competitions/StandingsExportDialog'
 import { AddCompetitorsDialog, CompetitionFormDialog } from '@/components/competitions/CompetitionForms'
 import { matchesTripSearch } from '@/lib/trips'
@@ -155,6 +156,8 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
         <button type="button" disabled={busy} onClick={() => setLink(true, true)} className="text-xs font-bold text-red-600 dark:text-red-400">إنشاء رابط جديد وإبطال القديم</button>
       </div>}
     </section>}
+
+    {isAdmin && <CompetitionWhatsAppCard competition={competition} onChanged={async message => { await load(true); flash(message) }} />}
 
     <div className="flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="tablist">{tabs.map(item => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => setTab(item.key)} className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-bold transition ${tab === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label}</button>)}</div>
 
