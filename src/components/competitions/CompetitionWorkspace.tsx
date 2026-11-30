@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { api } from '@/lib/api'
 import { can, storedUser } from '@/lib/permissions'
@@ -73,6 +73,8 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
     { key: 'done', label: 'أنجزوا', count: doneCount },
     { key: 'not_done', label: 'لم ينجزوا', count: participants.length - doneCount },
   ]
+  const doneFilterGroup = <div className="mt-3 flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="radiogroup" aria-label="تصفية حسب الإنجاز في هذا اليوم">{doneFilters.map(item => <button key={item.key} type="button" role="radio" aria-checked={doneFilter === item.key} onClick={() => setDoneFilter(item.key)} className={`min-h-11 flex-1 rounded-xl px-2 text-sm font-bold transition ${doneFilter === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label} <span className="text-xs font-normal">({arabicNumber(item.count)})</span></button>)}</div>
+  const emptyMessage = query ? 'لا توجد نتائج مطابقة.' : doneFilter === 'done' ? 'لم ينجز أحد التحدي في هذا اليوم بعد.' : doneFilter === 'not_done' ? 'أنجز الجميع التحدي في هذا اليوم 🎉' : 'لا يوجد متسابقون.'
   const latestAllowed = addDays(today, 1) < competition.end_date ? addDays(today, 1) : competition.end_date
   const token = publicToken(competition.public_url)
   const shareUrl = token && typeof window !== 'undefined' ? `${window.location.origin}/leaderboard/${token}` : ''
@@ -176,7 +178,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
           <input aria-label="ابحث عن متسابق" placeholder="ابحث بالاسم…" value={query} onChange={e => setQuery(e.target.value)} className="surface-field min-h-11 flex-1 rounded-xl px-3 text-sm" />
           {canRecord && <div className="flex gap-2"><button type="button" onClick={() => record(markable.filter(p => !done.has(entryKey(p.id, day))).map(p => p.id), day, true)} disabled={!markable.some(p => !done.has(entryKey(p.id, day)))} className="water-btn min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-bold text-white disabled:opacity-40">✓ تحديد الكل</button><button type="button" onClick={() => record(markable.filter(p => done.has(entryKey(p.id, day))).map(p => p.id), day, false)} disabled={!markable.some(p => done.has(entryKey(p.id, day)))} className="water-btn-outline min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-bold disabled:opacity-40">إلغاء الكل</button></div>}
         </div>
-        <div className="mt-3 flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="radiogroup" aria-label="تصفية حسب الإنجاز في هذا اليوم">{doneFilters.map(item => <button key={item.key} type="button" role="radio" aria-checked={doneFilter === item.key} onClick={() => setDoneFilter(item.key)} className={`min-h-11 flex-1 rounded-xl px-2 text-sm font-bold transition ${doneFilter === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label} <span className="text-xs font-normal">({arabicNumber(item.count)})</span></button>)}</div>
+        {doneFilterGroup}
         {!canRecord && <p className="mt-3 text-xs text-deep-500">{competition.status === 'draft' ? 'يبدأ التسجيل بعد إطلاق المسابقة.' : 'انتهت المسابقة؛ التسجيل مغلق.'}</p>}
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">{visible.map(p => {
           const key = entryKey(p.id, day), checked = done.has(key), saving = pending.has(key), enabled = canRecord && p.can_record
@@ -186,9 +188,15 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
             {saving && <span className="h-4 w-4 animate-spin rounded-full border-2 border-water-200 border-t-water-600" aria-label="جاري الحفظ" />}
           </button></li>
         })}</ul>
-        {visible.length === 0 && <p className="mt-4 py-6 text-center text-sm text-deep-500">{query ? 'لا توجد نتائج مطابقة.' : doneFilter === 'done' ? 'لم ينجز أحد التحدي في هذا اليوم بعد.' : doneFilter === 'not_done' ? 'أنجز الجميع التحدي في هذا اليوم 🎉' : 'لا يوجد متسابقون.'}</p>}
+        {visible.length === 0 && <p className="mt-4 py-6 text-center text-sm text-deep-500">{emptyMessage}</p>}
       </section>
-      : tab === 'grid' ? <GridView detail={detail} done={done} pending={pending} canRecord={canRecord} today={today} onToggle={(id, date, value) => record([id], date, value)} />
+      : tab === 'grid' ? <GridView detail={detail} rows={visible} filterDay={doneFilter === 'all' ? null : day} emptyMessage={emptyMessage} toolbar={<>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input aria-label="ابحث عن متسابق" placeholder="ابحث بالاسم…" value={query} onChange={e => setQuery(e.target.value)} className="surface-field min-h-11 flex-1 rounded-xl px-3 text-sm" />
+          <label className="flex items-center gap-2 text-sm font-bold text-deep-700">اليوم<input type="date" value={day} min={competition.start_date} max={latestAllowed} onChange={e => e.target.value && setDay(clampDay(e.target.value, competition.start_date, latestAllowed))} className="surface-field min-h-11 rounded-xl px-2 text-sm font-bold" aria-label="يوم التصفية" /></label>
+        </div>
+        {doneFilterGroup}
+      </>} done={done} pending={pending} canRecord={canRecord} today={today} onToggle={(id, date, value) => record([id], date, value)} />
       : <StandingsView standings={standings} threshold={competition.completion_threshold} isAdmin={isAdmin && competition.status !== 'ended'} onRemove={(id, name) => setConfirm({ kind: 'remove', id, name })} onExport={() => setDialog('export')} />}
 
     {dialog === 'settings' && <CompetitionFormDialog competition={competition} onClose={() => setDialog(null)} onSaved={async () => { setDialog(null); await load(true); flash('تم حفظ الإعدادات') }} />}
@@ -199,23 +207,24 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   </div>
 }
 
-function GridView({ detail, done, pending, canRecord, today, onToggle }: { detail: CompetitionDetail; done: Set<string>; pending: Set<string>; canRecord: boolean; today: string; onToggle: (participantId: number, date: string, value: boolean) => void }) {
-  const { competition, participants, standings } = detail
+function GridView({ detail, rows, filterDay, emptyMessage, toolbar, done, pending, canRecord, today, onToggle }: { detail: CompetitionDetail; rows: CompetitionDetail['participants']; filterDay: string | null; emptyMessage: string; toolbar: ReactNode; done: Set<string>; pending: Set<string>; canRecord: boolean; today: string; onToggle: (participantId: number, date: string, value: boolean) => void }) {
+  const { competition, standings } = detail
   const days = elapsedDays(competition.start_date, competition.end_date, addDays(today, 1))
   const points = new Map(standings.map(row => [row.participant_id, row.points]))
   if (!days.length) return <div className="glass-card rounded-3xl p-10 text-center text-sm text-deep-500">لم تبدأ المسابقة بعد. يبدأ الجدول في {shortDate(competition.start_date)}.</div>
   return <section className="glass-card rounded-3xl p-3 sm:p-5">
-    <ScrollableTable>
+    <div className="mb-4">{toolbar}</div>
+    {rows.length === 0 ? <p className="py-6 text-center text-sm text-deep-500">{emptyMessage}</p> : <ScrollableTable>
       <table className="min-w-full border-separate border-spacing-0 text-sm" aria-label="جدول أيام المسابقة">
-        <thead><tr><th scope="col" className="sticky right-0 z-10 bg-white/95 px-3 py-2 text-right text-xs font-bold text-deep-600 dark:bg-slate-900/95">المتسابق</th><th scope="col" className="px-2 py-2 text-xs font-bold text-deep-600">النقاط</th>{days.map(d => <th key={d} scope="col" className={`whitespace-nowrap px-1 py-2 text-xs font-semibold ${d === today ? 'text-amber-600' : 'text-deep-500'}`}>{shortDate(d)}</th>)}</tr></thead>
-        <tbody>{participants.map(p => <tr key={p.id} className="border-t border-water-100">
+        <thead><tr><th scope="col" className="sticky right-0 z-10 bg-white/95 px-3 py-2 text-right text-xs font-bold text-deep-600 dark:bg-slate-900/95">المتسابق</th><th scope="col" className="px-2 py-2 text-xs font-bold text-deep-600">النقاط</th>{days.map(d => <th key={d} scope="col" className={`whitespace-nowrap px-1 py-2 text-xs font-semibold ${d === filterDay ? 'rounded-t-xl bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : d === today ? 'text-amber-600' : 'text-deep-500'}`}>{shortDate(d)}</th>)}</tr></thead>
+        <tbody>{rows.map(p => <tr key={p.id} className="border-t border-water-100">
           <th scope="row" className="sticky right-0 z-10 max-w-[10rem] truncate bg-white/95 px-3 py-1.5 text-right font-bold text-deep-800 dark:bg-slate-900/95">{p.name}</th>
           <td className="px-2 text-center font-bold text-deep-700">{arabicNumber(points.get(p.id) ?? 0)}</td>
           {days.map(d => { const key = entryKey(p.id, d), checked = done.has(key), enabled = canRecord && p.can_record && !pending.has(key)
-            return <td key={d} className="p-0.5 text-center"><button type="button" aria-label={`${p.name} — ${d}: ${checked ? 'أنجز' : 'لم يُسجل'}`} aria-pressed={checked} disabled={!enabled} onClick={() => onToggle(p.id, d, !checked)} className={`h-9 w-9 rounded-xl text-sm font-bold transition ${checked ? 'bg-emerald-500 text-white' : 'bg-water-50 text-transparent hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700'} ${!enabled ? 'cursor-default' : ''}`}>✓</button></td> })}
+            return <td key={d} className={`p-0.5 text-center ${d === filterDay ? 'bg-amber-50 dark:bg-amber-950/30' : ''}`}><button type="button" aria-label={`${p.name} — ${d}: ${checked ? 'أنجز' : 'لم يُسجل'}`} aria-pressed={checked} disabled={!enabled} onClick={() => onToggle(p.id, d, !checked)} className={`h-9 w-9 rounded-xl text-sm font-bold transition ${checked ? 'bg-emerald-500 text-white' : 'bg-water-50 text-transparent hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700'} ${!enabled ? 'cursor-default' : ''}`}>✓</button></td> })}
         </tr>)}</tbody>
       </table>
-    </ScrollableTable>
+    </ScrollableTable>}
   </section>
 }
 
