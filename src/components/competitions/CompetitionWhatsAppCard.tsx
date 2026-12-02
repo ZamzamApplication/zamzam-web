@@ -12,7 +12,7 @@ const PLACEHOLDERS = [['{المسابقة}', 'اسم المسابقة'], ['{ال
 const browserTimezone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo' } catch { return 'Africa/Cairo' } }
 
 /** Admin settings for posting the standings image to a WhatsApp group every day. */
-export default function CompetitionWhatsAppCard({ competition, onChanged }: { competition: Competition; onChanged: (message: string) => Promise<void> }) {
+export default function CompetitionWhatsAppCard({ competition, onChanged, onExport }: { competition: Competition; onChanged: (message: string) => Promise<void>; onExport: () => void }) {
   const [groups, setGroups] = useState<WhatsAppGroup[] | null>(null)
   const [groupsError, setGroupsError] = useState('')
   const [groupId, setGroupId] = useState(competition.whatsapp_group_id ?? '')
@@ -54,6 +54,10 @@ export default function CompetitionWhatsAppCard({ competition, onChanged }: { co
       <div><h2 id="whatsapp-daily-title" className="font-bold text-deep-900">صورة الترتيب اليومية على واتساب</h2>
         <p className="mt-1 text-xs leading-5 text-deep-500">تُرسل صورة بأفضل ١٠ متسابقين ممن سجلوا نقاطاً (ومعهم كل من يتعادل مع العاشر) إلى مجموعة واتساب مرة كل يوم في الوقت المحدد، طوال فترة المسابقة وهي جارية.</p></div>
       <span className={`rounded-xl px-3 py-1 text-xs font-bold ${enabled ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{enabled ? 'مفعّل' : 'متوقف'}</span>
+    </div>
+    <div className="mt-4 rounded-2xl border border-water-200 p-4">
+      <p className="text-sm text-deep-600">يمكنك إنشاء صورة الترتيب ونسخها أو تنزيلها لإرسالها بنفسك، دون إعداد واتساب.</p>
+      <button type="button" onClick={onExport} className="water-btn-outline mt-3 min-h-11 rounded-xl px-4 text-sm font-bold">إنشاء صورة ونسخها</button>
     </div>
     {groupsError ? <p className="mt-4 rounded-xl bg-amber-50/70 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{groupsError}. تأكد من ضبط تكامل WhatSend في الإعدادات.</p>
       : <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">

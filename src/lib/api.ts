@@ -41,7 +41,7 @@ function cookieValue(name: string): string | null {
   return entry ? decodeURIComponent(entry.slice(prefix.length)) : null
 }
 
-export async function request<T = any>(path: string, options?: RequestInit): Promise<T> {
+export async function request<T = any>(path: string, options?: RequestInit, responseType: 'json' | 'blob' = 'json'): Promise<T> {
   const runtime = getApiRuntime()
   const token = await runtime.getAccessToken()
   const activeTahfizId = typeof window !== 'undefined'
@@ -97,6 +97,7 @@ export async function request<T = any>(path: string, options?: RequestInit): Pro
     throw requestError
   }
   if (res.status === 204) return undefined as T
+  if (responseType === 'blob') return await res.blob() as T
   return res.json()
 }
 
