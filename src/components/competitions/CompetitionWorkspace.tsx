@@ -11,12 +11,13 @@ import ScrollableTable from '@/components/ScrollableTable'
 import TrophyCup from '@/components/competitions/TrophyCup'
 import StudentAvatar from '@/components/competitions/StudentAvatar'
 import CompetitionWhatsAppCard from '@/components/competitions/CompetitionWhatsAppCard'
+import CompetitionPeriod from '@/components/competitions/CompetitionPeriod'
 import StandingsExportDialog from '@/components/competitions/StandingsExportDialog'
 import { AddCompetitorsDialog, CompetitionFormDialog } from '@/components/competitions/CompetitionForms'
 import { matchesTripSearch } from '@/lib/trips'
 import {
   STATUS_LABELS, TROPHY_META, addDays, arabicNumber, clampDay, elapsedDays, entryKey, entrySet, localToday,
-  podiumOrder, publicToken, shortDate, type CompetitionDetail, type CompetitionStanding, type CompetitionStatus,
+  podiumOrder, publicToken, shortDate, type CompetitionDetail, type CompetitionStanding, type CompetitionStatus, type WeeklyStandings,
 } from '@/lib/competitions'
 import { getArabicDay } from '@/lib/format'
 
@@ -38,6 +39,10 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const [busy, setBusy] = useState(false)
   const [showQr, setShowQr] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [scope, setScope] = useState('current')
+  const [weekly, setWeekly] = useState<{ scope: string; detail: CompetitionDetail; data?: WeeklyStandings; error?: string } | null>(null)
+  const [weekRetry, setWeekRetry] = useState(0)
+  const [exportDay, setExportDay] = useState('')
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -52,6 +57,16 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
     setIsAdmin(can(storedUser(), 'competitions.manage'))
     void load()
   }, [load])
+  useEffect(() => {
+    if (tab !== 'standings' || scope === 'overall' || !detail) return
+    const controller = new AbortController()
+    api.getCompetitionStandings(competitionId, scope, controller.signal).then(data => {
+      if (!controller.signal.aborted) setWeekly({ scope, detail, data })
+    }).catch(() => {
+      if (!controller.signal.aborted) setWeekly({ scope, detail, error: 'تعذر تحميل ترتيب الأسبوع' })
+    })
+    return () => controller.abort()
+  }, [competitionId, detail, scope, tab, weekRetry])
 
   const done = useMemo(() => entrySet(detail?.entries ?? []), [detail])
   if (loading) return <div className="page-loading" aria-label="جاري تحميل المسابقة" />
@@ -59,6 +74,14 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
 
   const { competition, participants, standings } = detail
   const today = localToday()
+  const latestExportDay = clampDay(detail.local_date ?? today, competition.start_date, competition.end_date)
+  const selectedWeek = weekly?.scope === scope && weekly.detail === detail ? weekly : null
+  const ranked = scope === 'overall' ? standings : selectedWeek?.data?.standings
+  const exportDateForView = tab === 'standings' ? selectedWeek?.data?.week.end ?? latestExportDay : day
+  const openExport = (date: string) => {
+    setExportDay(clampDay(date, competition.start_date, latestExportDay))
+    setDialog('export')
+  }
   const canRecord = competition.status === 'active'
   const searched = participants.filter(p => matchesTripSearch({ name: p.name, phone: '', student_code: '', sheikh_name: '' }, query))
   // Rows still saving stay put so a tap doesn't make the student vanish from a filtered list mid-request.
@@ -160,7 +183,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
       </div>}
     </section>}
 
-    {isAdmin && <CompetitionWhatsAppCard competition={competition} onExport={() => setDialog('export')} onChanged={async message => { await load(true); flash(message) }} />}
+    {isAdmin && <CompetitionWhatsAppCard competition={competition} onExport={() => openExport(exportDateForView)} onChanged={async message => { await load(true); flash(message) }} />}
 
     <div className="flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="tablist">{tabs.map(item => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => setTab(item.key)} className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-bold transition ${tab === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label}</button>)}</div>
 
@@ -197,10 +220,15 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
         </div>
         {doneFilterGroup}
       </>} done={done} pending={pending} canRecord={canRecord} today={today} onToggle={(id, date, value) => record([id], date, value)} />
-      : <StandingsView standings={standings} threshold={competition.completion_threshold} isAdmin={isAdmin && competition.status !== 'ended'} onRemove={(id, name) => setConfirm({ kind: 'remove', id, name })} onExport={() => setDialog('export')} />}
+      : <>
+        <CompetitionPeriod scope={scope} week={weekly?.detail.competition.id === competition.id ? weekly.data?.week ?? null : null} onChange={setScope} />
+        {ranked ? <StandingsView standings={ranked} threshold={scope === 'overall' ? competition.completion_threshold : null} isAdmin={isAdmin && competition.status !== 'ended'} onRemove={(id, name) => setConfirm({ kind: 'remove', id, name })} onExport={() => openExport(exportDateForView)} />
+          : selectedWeek?.error ? <AsyncState message={selectedWeek.error} onRetry={() => { setWeekly(null); setWeekRetry(value => value + 1) }} />
+          : <p role="status" className="py-6 text-center text-sm text-deep-500">جارٍ تحميل ترتيب الأسبوع…</p>}
+      </>}
 
     {dialog === 'settings' && <CompetitionFormDialog competition={competition} onClose={() => setDialog(null)} onSaved={async () => { setDialog(null); await load(true); flash('تم حفظ الإعدادات') }} />}
-    {dialog === 'export' && <StandingsExportDialog competition={competition} standings={standings} onClose={() => setDialog(null)} />}
+    {dialog === 'export' && <StandingsExportDialog competition={competition} initialDay={exportDay} latestDay={latestExportDay} onClose={() => setDialog(null)} />}
     {dialog === 'add' && <AddCompetitorsDialog competitionId={competition.id} existingStudentIds={new Set(participants.flatMap(p => p.student_id === null ? [] : [p.student_id]))} onClose={() => setDialog(null)} onSaved={async message => { await load(true); flash(message) }} />}
     <ConfirmDialog open={confirm?.kind === 'end'} title="إنهاء المسابقة؟" message="ستُجمَّد النتائج ويُغلق التسجيل، وتتحول اللوحة العامة إلى النتائج النهائية. يمكنك إعادة فتحها لاحقاً." confirmLabel="إنهاء المسابقة" onConfirm={() => changeStatus('ended')} onClose={() => setConfirm(null)} />
     <ConfirmDialog open={confirm?.kind === 'remove'} busy={busy} title="إزالة المتسابق؟" message={confirm?.kind === 'remove' ? `ستُحذف كل أيام ${confirm.name} المسجلة في هذه المسابقة نهائياً.` : ''} confirmLabel="إزالة" onConfirm={() => confirm?.kind === 'remove' && removeParticipant(confirm.id)} onClose={() => setConfirm(null)} />

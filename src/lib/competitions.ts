@@ -24,7 +24,7 @@ export interface Competition {
   whatsapp_timezone?: string
   whatsapp_last_sent_on?: string | null
   whatsapp_last_error?: string | null
-  /** Caption template with {المسابقة} {التاريخ} {الرابط}; null uses the default. */
+  /** Previously saved caption template. Fajr messages use the selected day's attendance. */
   whatsapp_caption?: string | null
   participant_count?: number
 }
@@ -46,10 +46,13 @@ export interface CompetitionStanding {
 }
 export interface CompetitionDetail {
   competition: Competition
+  local_date: string
   participants: CompetitionParticipant[]
   entries: CompetitionEntry[]
   standings: CompetitionStanding[]
 }
+export interface CompetitionWeek { start: string; end: string; latest_day: string; competition_start: string }
+export interface WeeklyStandings { standings: CompetitionStanding[]; week: CompetitionWeek }
 export interface CompetitionStudent { id: number; name: string; sheikh_id: number | null; sheikh_name: string; status: string; category_ids: number[] }
 
 export interface PublicLeaderboardRow { rank: number; trophy: Trophy | null; name: string; points: number; days: number; best_streak: number; completed: boolean; photo?: string | null }
@@ -59,6 +62,7 @@ export interface PublicLeaderboard {
   tahfiz_name: string
   start_date: string
   end_date: string
+  week: CompetitionWeek | null
   status: 'active' | 'ended'
   points_per_check: number
   completion_threshold: number | null

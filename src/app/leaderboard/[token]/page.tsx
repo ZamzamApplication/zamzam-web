@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import TrophyCup from '@/components/competitions/TrophyCup'
 import StudentAvatar from '@/components/competitions/StudentAvatar'
 import { Podium } from '@/components/competitions/CompetitionWorkspace'
+import CompetitionPeriod from '@/components/competitions/CompetitionPeriod'
 import { arabicNumber, shortDate, type PublicLeaderboard } from '@/lib/competitions'
 
 const REFRESH_MS = 60_000
@@ -12,24 +13,31 @@ const REFRESH_MS = 60_000
 /** Public, unauthenticated leaderboard. Shows only names and totals returned by the API. */
 export default function LeaderboardPage() {
   const { token } = useParams<{ token: string }>()
-  const [board, setBoard] = useState<PublicLeaderboard | null>(null)
-  const [error, setError] = useState('')
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/competitions/public/${encodeURIComponent(token)}`, { credentials: 'omit', cache: 'no-store' })
-      if (!response.ok) throw new Error('لوحة المتصدرين غير متاحة. ربما انتهت صلاحية الرابط.')
-      setBoard(await response.json())
-      setError('')
-    } catch (err: any) {
-      // Keep showing the last good board if a background refresh fails.
-      setBoard(current => { if (!current) setError(err.message); return current })
-    }
-  }, [token])
+  const [scope, setScope] = useState('current')
+  const [result, setResult] = useState<{ token: string; scope: string; board?: PublicLeaderboard; error?: string } | null>(null)
+  const board = result?.token === token ? result.board : null
+  const current = result?.token === token && result.scope === scope
   useEffect(() => {
+    const controller = new AbortController()
+    const query = scope === 'overall' ? '' : `?week=${encodeURIComponent(scope)}`
+    const load = async () => {
+      try {
+        const response = await fetch(`/api/competitions/public/${encodeURIComponent(token)}${query}`, {
+          credentials: 'omit', cache: 'no-store', signal: controller.signal,
+        })
+        if (!response.ok) throw new Error()
+        const board = await response.json()
+        if (!controller.signal.aborted) setResult({ token, scope, board })
+      } catch {
+        if (!controller.signal.aborted) setResult(previous => previous?.token === token && previous.board
+          ? { ...previous, error: 'تعذر تحديث لوحة المتصدرين.' }
+          : { token, scope, error: 'لوحة المتصدرين غير متاحة. ربما انتهت صلاحية الرابط.' })
+      }
+    }
     void load()
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load() }, REFRESH_MS)
-    return () => window.clearInterval(timer)
-  }, [load])
+    return () => { controller.abort(); window.clearInterval(timer) }
+  }, [scope, token])
   useEffect(() => { if (board) document.title = `${board.title} — لوحة المتصدرين` }, [board])
 
   const rest = board?.leaderboard.filter((_, index) => index >= 3) ?? []
@@ -43,7 +51,7 @@ export default function LeaderboardPage() {
         {board && <span className="rounded-full bg-white/70 px-3 py-1 text-xs font-bold text-blue-700 ring-1 ring-cyan-100 dark:bg-slate-900/70 dark:text-blue-200 dark:ring-cyan-900">{board.tahfiz_name}</span>}
       </header>
 
-      {error ? <div role="alert" className="glass-card mt-10 rounded-3xl p-10 text-center"><TrophyCup trophy="silver" className="mx-auto h-14 w-14 opacity-50" /><h1 className="mt-4 text-xl font-bold text-deep-900">{error}</h1></div>
+      {!board && current && result.error ? <div role="alert" className="glass-card mt-10 rounded-3xl p-10 text-center"><TrophyCup trophy="silver" className="mx-auto h-14 w-14 opacity-50" /><h1 className="mt-4 text-xl font-bold text-deep-900">{result.error}</h1></div>
         : !board ? <p role="status" className="mt-16 flex items-center justify-center gap-3 text-sm text-deep-500"><span className="h-5 w-5 animate-spin rounded-full border-2 border-water-200 border-t-water-600" />جارٍ تحميل لوحة المتصدرين…</p>
         : <>
           <section className="mt-8 text-center">
@@ -53,6 +61,10 @@ export default function LeaderboardPage() {
             {board.description && <p className="mx-auto mt-4 max-w-xl whitespace-pre-wrap text-sm leading-7 text-deep-600">{board.description}</p>}
           </section>
 
+          <div className="mt-6"><CompetitionPeriod scope={scope} week={board.week} onChange={setScope} /></div>
+          {result?.error && <p role="alert" className="mt-4 text-center text-sm text-deep-500">{result.error}</p>}
+          {!current && !result?.error && <p role="status" className="mt-6 text-center text-sm text-deep-500">جارٍ تحميل الترتيب…</p>}
+          {current && <>
           <section className="glass-card mt-8 rounded-[2rem] px-3 pb-0 pt-8 sm:px-8" aria-label="المراكز الأولى">
             {anyOnPodium ? <Podium rows={board.leaderboard} showPhotos={board.show_photos} /> : <p className="pb-8 text-center text-sm text-deep-500">لم تُسجل نقاط بعد — كن أول المتصدرين!</p>}
           </section>
@@ -66,6 +78,7 @@ export default function LeaderboardPage() {
 
           {board.leaderboard.some(row => row.completed) && <p className="mt-4 text-center text-xs text-deep-500">⭐ = أتم المسابقة بالوصول إلى {arabicNumber(board.completion_threshold ?? 0)} نقطة</p>}
           {board.hidden_count > 0 && <p className="mt-6 text-center text-sm text-deep-500">و{arabicNumber(board.hidden_count)} متسابقين آخرين يواصلون — بالتوفيق للجميع 🤍</p>}
+          </>}
           <p className="mt-8 text-center text-xs text-deep-400">يتحدث تلقائياً كل دقيقة · زمزم</p>
         </>}
     </div>
