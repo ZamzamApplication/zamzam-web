@@ -131,6 +131,13 @@ export const api = {
     if (day) query.set('on', day)
     return request<{ ok: boolean }>(`/competitions/${id}/whatsapp/send?${query}`, { method: 'POST' })
   },
+  sendCompetitionExport(id: number, day: string, image: File, withPublicLink = false) {
+    const body = new FormData()
+    body.set('image', image)
+    const query = new URLSearchParams({ on: day })
+    if (withPublicLink) query.set('with_public_link', 'true')
+    return request<{ ok: boolean }>(`/competitions/${id}/whatsapp/send?${query}`, { method: 'POST', body })
+  },
   getCompetitionStudents() {
     return request<import('./competitions').CompetitionStudent[]>('/competitions/students')
   },

@@ -1,4 +1,6 @@
 /** @type {import('next').NextConfig} */
+const { PHASE_DEVELOPMENT_SERVER } = require('next/constants')
+
 const apiOrigin = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 const production = process.env.NODE_ENV === 'production'
 
@@ -65,4 +67,10 @@ const nextConfig = {
   },
 }
 
-module.exports = nextConfig
+module.exports = (phase) => ({
+  ...nextConfig,
+  // Development servers write files that would otherwise overwrite production build artifacts.
+  ...(phase === PHASE_DEVELOPMENT_SERVER && {
+    distDir: process.env.ZAMZAM_ISOLATED_PREVIEW === '1' ? '.next-preview' : '.next-dev',
+  }),
+})

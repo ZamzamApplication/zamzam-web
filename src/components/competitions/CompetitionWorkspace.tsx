@@ -8,22 +8,23 @@ import AsyncState from '@/components/AsyncState'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import RegistrationQr from '@/components/RegistrationQr'
 import ScrollableTable from '@/components/ScrollableTable'
-import TrophyCup from '@/components/competitions/TrophyCup'
+import CompetitionLeaderboard from '@/components/competitions/CompetitionLeaderboard'
 import StudentAvatar from '@/components/competitions/StudentAvatar'
 import CompetitionWhatsAppCard from '@/components/competitions/CompetitionWhatsAppCard'
 import StandingsExportDialog from '@/components/competitions/StandingsExportDialog'
 import { AddCompetitorsDialog, CompetitionFormDialog } from '@/components/competitions/CompetitionForms'
 import { matchesTripSearch } from '@/lib/trips'
 import {
-  STATUS_LABELS, TROPHY_META, addDays, arabicNumber, clampDay, competitionDays, competitionWeekStart, entryKey, entrySet, localToday,
-  podiumOrder, publicToken, shortDate, type CompetitionDetail, type CompetitionPosterView, type CompetitionStanding,
+  LIVE_RESULTS_LABEL, STATUS_LABELS, addDays, arabicNumber, clampDay, competitionDays, competitionWeekStart, entryKey, entrySet, localToday,
+  publicToken, shortDate, type CompetitionDetail, type CompetitionPosterView,
   type CompetitionStatus,
 } from '@/lib/competitions'
 import { getArabicDay } from '@/lib/format'
 
-type Tab = 'day' | 'grid'
+type Tab = 'day' | 'leaderboard' | 'grid'
 type DoneFilter = 'all' | 'done' | 'not_done'
 const tabs: { key: Tab; label: string }[] = [
+  { key: 'leaderboard', label: LIVE_RESULTS_LABEL },
   { key: 'day', label: 'العرض اليومي' },
   { key: 'grid', label: 'العرض الأسبوعي' },
 ]
@@ -35,7 +36,6 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState<Tab>('day')
   const [selectedDay, setDay] = useState<string | null>(null)
-  const [selectedGridDay, setGridDay] = useState<string | null>(null)
   const [weekPage, setWeekPage] = useState(0)
   const [query, setQuery] = useState('')
   const [doneFilter, setDoneFilter] = useState<DoneFilter>('all')
@@ -79,8 +79,6 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const firstWeekDay = weekStart < competition.start_date ? competition.start_date : weekStart
   const lastWeekDay = weekEnd < lastRecordDay ? weekEnd : lastRecordDay
   const hasWeekDays = firstWeekDay <= lastWeekDay
-  const gridDay = hasWeekDays ? clampDay(selectedGridDay ?? today, firstWeekDay, lastWeekDay) : firstWeekDay
-  const filterDate = tab === 'day' ? day : gridDay
   const openExport = (view: CompetitionPosterView, exportDay: string, periodLabel: string) => {
     setExportSelection({ view, day: exportDay, periodLabel })
     setDialog('export')
@@ -89,11 +87,10 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const searched = participants.filter(p => matchesTripSearch({ name: p.name, phone: '', sheikh_name: '' }, query))
   // Rows still saving stay put so a tap doesn't make the student vanish from a filtered list mid-request.
   const visible = doneFilter === 'all' ? searched : searched.filter(p => {
-    const key = entryKey(p.id, filterDate)
+    const key = entryKey(p.id, day)
     return pending.has(key) || done.has(key) === (doneFilter === 'done')
   })
-  const markable = visible.filter(p => p.can_record)
-  const doneCount = participants.filter(p => done.has(entryKey(p.id, filterDate))).length
+  const doneCount = participants.filter(p => done.has(entryKey(p.id, day))).length
   const doneFilters: { key: DoneFilter; label: string; count: number }[] = [
     { key: 'all', label: 'الكل', count: participants.length },
     { key: 'done', label: 'أنجزوا', count: doneCount },
@@ -170,64 +167,57 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
       {competition.status === 'ended' && <p className="mt-4 rounded-xl bg-amber-50/70 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">انتهت المسابقة والنتائج مجمّدة.{isAdmin && ' أعد فتحها إن احتجت لتصحيح شيء.'}</p>}
     </section>
 
-    {isAdmin && <section className="glass-card rounded-3xl p-5 sm:p-6" aria-labelledby="public-link-title">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 id="public-link-title" className="font-bold text-deep-900">لوحة المتصدرين العامة</h2><p className="mt-1 text-xs leading-5 text-deep-500">رابط يفتحه أي شخص دون تسجيل دخول. يعرض {competition.name_display === 'short' ? 'الاسم الأول وأول حرف من الثاني' : 'الأسماء كاملة'}{competition.show_photos ? ' مع صور الطلاب' : ''} و{competition.public_limit ? `أول ${arabicNumber(competition.public_limit)} مراكز` : 'كل من لديه نقاط'} فقط.</p></div>
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold"><input type="checkbox" role="switch" checked={competition.public_enabled} disabled={busy} onChange={e => setLink(e.target.checked)} className="h-5 w-5 accent-amber-500" />{competition.public_enabled ? 'مفعّل' : 'متوقف'}</label>
-      </div>
-      {competition.public_enabled && shareUrl && <div className="mt-4 space-y-3">
-        {competition.status === 'draft' && <p className="text-xs text-amber-700 dark:text-amber-300">سيعمل الرابط فور إطلاق المسابقة.</p>}
-        <div className="flex flex-col gap-2 sm:flex-row"><input readOnly dir="ltr" value={shareUrl} onFocus={e => e.target.select()} aria-label="الرابط العام" className="surface-field min-h-11 flex-1 rounded-xl px-3 text-sm" /><div className="flex gap-2"><button type="button" onClick={copyLink} className="water-btn min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-white">نسخ</button><a href={shareUrl} target="_blank" rel="noreferrer" className="water-btn-outline grid min-h-11 flex-1 place-items-center rounded-xl px-4 text-sm font-bold">فتح</a><button type="button" onClick={() => setShowQr(v => !v)} aria-expanded={showQr} className="water-btn-outline min-h-11 flex-1 rounded-xl px-4 text-sm font-bold">QR</button></div></div>
-        {showQr && <div className="rounded-2xl bg-white p-4"><RegistrationQr url={shareUrl} className="mx-auto h-56 w-56 max-w-full" /></div>}
-        <button type="button" disabled={busy} onClick={() => setLink(true, true)} className="text-xs font-bold text-red-600 dark:text-red-400">إنشاء رابط جديد وإبطال القديم</button>
-      </div>}
-    </section>}
+    <div className="flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="tablist">{tabs.map(item => <button key={item.key} id={`competition-tab-${item.key}`} type="button" role="tab" aria-controls="competition-tab-panel" aria-selected={tab === item.key} onClick={() => setTab(item.key)} className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-bold transition ${tab === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label}</button>)}</div>
 
-    {isAdmin && <CompetitionWhatsAppCard competition={competition} onChanged={async message => { await load(true); flash(message) }} />}
+    <div role="tabpanel" id="competition-tab-panel" aria-labelledby={`competition-tab-${tab}`} className="space-y-5">
+      {isAdmin && <CompetitionWhatsAppCard competition={competition} onChanged={async message => { await load(true); flash(message) }} />}
 
-    <div className="flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="tablist">{tabs.map(item => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => setTab(item.key)} className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-bold transition ${tab === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label}</button>)}</div>
-
-    {tab === 'day' ? <section className="glass-card rounded-3xl p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <DayNavigation day={day} today={today} start={competition.start_date} end={latestAllowed} onChange={setDay} label="تاريخ التسجيل" />
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-sm font-bold text-deep-700" aria-live="polite">{arabicNumber(doneCount)} / {arabicNumber(participants.length)} أنجزوا</p>
-            <ExportButton disabled={day > lastRecordDay || pending.size > 0} onClick={() => openExport('daily', day, shortDate(day))} />
+      {tab !== 'leaderboard' ? <section className="glass-card rounded-3xl p-3 sm:p-5">
+        <header className="mb-4">
+          {tab === 'day'
+            ? <DayNavigation day={day} today={today} start={competition.start_date} end={latestAllowed} onChange={setDay} />
+            : <WeekNavigation start={weekStart} end={weekEnd} weeksAgo={weeksAgo} maxWeekPage={maxWeekPage} onChange={setWeekPage} />}
+          <div className="mt-4 flex items-center gap-2">
+            <input aria-label="ابحث عن متسابق" placeholder="ابحث بالاسم…" value={query} onChange={event => setQuery(event.target.value)} className="surface-field min-h-11 min-w-0 flex-1 rounded-xl px-3 text-sm" />
+            <ExportButton disabled={pending.size > 0 || (tab === 'day' ? day > lastRecordDay : !hasWeekDays)} onClick={() => {
+              if (tab === 'day') openExport('daily', day, shortDate(day))
+              else openExport('weekly', lastWeekDay, weekLabel(weekStart, weekEnd))
+            }} />
           </div>
-        </div>
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <input aria-label="ابحث عن متسابق" placeholder="ابحث بالاسم…" value={query} onChange={e => setQuery(e.target.value)} className="surface-field min-h-11 flex-1 rounded-xl px-3 text-sm" />
-          {canRecord && <div className="flex gap-2"><button type="button" onClick={() => record(markable.filter(p => !done.has(entryKey(p.id, day))).map(p => p.id), day, true)} disabled={!markable.some(p => !done.has(entryKey(p.id, day)))} className="water-btn min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-bold text-white disabled:opacity-40">✓ تحديد الكل</button><button type="button" onClick={() => record(markable.filter(p => done.has(entryKey(p.id, day))).map(p => p.id), day, false)} disabled={!markable.some(p => done.has(entryKey(p.id, day)))} className="water-btn-outline min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-bold disabled:opacity-40">إلغاء الكل</button></div>}
-        </div>
-        {doneFilterGroup}
-        {!canRecord && <p className="mt-3 text-xs text-deep-500">{competition.status === 'ended' ? 'انتهت المسابقة؛ التسجيل مغلق.' : competition.status === 'draft' ? 'يبدأ التسجيل بعد إطلاق المسابقة.' : `يبدأ التسجيل في ${shortDate(competition.start_date)}.`}</p>}
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2">{visible.map(p => {
-          const key = entryKey(p.id, day), checked = done.has(key), saving = pending.has(key), enabled = canRecord && p.can_record
-          return <li key={p.id}><button type="button" aria-pressed={checked} disabled={!enabled || saving} onClick={() => record([p.id], day, !checked)} className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-right transition ${checked ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/40' : 'border-water-200 bg-white/50 hover:border-amber-300 dark:bg-slate-900/40'} ${!enabled ? 'cursor-default opacity-60' : ''}`}>
-            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${checked ? 'bg-emerald-500 text-white' : 'border-2 border-water-300 text-transparent'}`} aria-hidden="true">✓</span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-deep-900">{p.name}</span>{!p.can_record && <span className="block text-xs text-deep-500">ليس من طلابك</span>}</span>
-            {saving && <span className="h-4 w-4 animate-spin rounded-full border-2 border-water-200 border-t-water-600" aria-label="جاري الحفظ" />}
-          </button></li>
-        })}</ul>
-        {visible.length === 0 && <p className="mt-4 py-6 text-center text-sm text-deep-500">{emptyMessage}</p>}
-      </section>
-      : <GridView entries={detail.entries} rows={visible} days={competitionDays(weekStart, weekEnd)}
-        firstRecordDay={competition.start_date} lastRecordDay={lastRecordDay}
-        filterDay={doneFilter === 'all' ? null : gridDay} emptyMessage={emptyMessage} toolbar={<>
-          <WeekNavigation start={weekStart} end={weekEnd} weeksAgo={weeksAgo} maxWeekPage={maxWeekPage} onChange={setWeekPage} />
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <input aria-label="ابحث عن متسابق" placeholder="ابحث بالاسم…" value={query} onChange={event => setQuery(event.target.value)} className="surface-field min-h-11 w-full flex-1 rounded-xl px-3 text-sm sm:w-auto" />
-            <label className="flex items-center gap-2 text-sm font-bold text-deep-700">يوم التصفية
-              <input type="date" value={gridDay} min={firstWeekDay} max={lastWeekDay} disabled={!hasWeekDays}
-                onChange={event => event.target.value && setGridDay(clampDay(event.target.value, firstWeekDay, lastWeekDay))}
-                className="surface-field min-h-11 rounded-xl px-2 text-sm font-bold" />
-            </label>
-            <ExportButton disabled={!hasWeekDays || pending.size > 0} onClick={() => openExport('weekly', lastWeekDay, weekLabel(weekStart, weekEnd))} />
-          </div>
+        </header>
+        {tab === 'day' ? <>
           {doneFilterGroup}
-        </>} done={done} pending={pending} canRecord={canRecord} today={today}
-        onToggle={(id, date, value) => record([id], date, value)}
-        onRemove={isAdmin && competition.status !== 'ended' ? (id, name) => setConfirm({ kind: 'remove', id, name }) : undefined} />}
+          {!canRecord && <p className="mt-3 text-xs text-deep-500">{competition.status === 'ended' ? 'انتهت المسابقة؛ التسجيل مغلق.' : competition.status === 'draft' ? 'يبدأ التسجيل بعد إطلاق المسابقة.' : `يبدأ التسجيل في ${shortDate(competition.start_date)}.`}</p>}
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2">{visible.map(p => {
+            const key = entryKey(p.id, day), checked = done.has(key), saving = pending.has(key), enabled = canRecord && p.can_record
+            return <li key={p.id}><button type="button" aria-pressed={checked} disabled={!enabled || saving} onClick={() => record([p.id], day, !checked)} className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-right transition ${checked ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/40' : 'border-water-200 bg-white/50 hover:border-amber-300 dark:bg-slate-900/40'} ${!enabled ? 'cursor-default opacity-60' : ''}`}>
+              <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${checked ? 'bg-emerald-500 text-white' : 'border-2 border-water-300 text-transparent'}`} aria-hidden="true">✓</span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-deep-900">{p.name}</span>{!p.can_record && <span className="block text-xs text-deep-500">ليس من طلابك</span>}</span>
+              {saving && <span className="h-4 w-4 animate-spin rounded-full border-2 border-water-200 border-t-water-600" aria-label="جاري الحفظ" />}
+            </button></li>
+          })}</ul>
+          {visible.length === 0 && <p className="mt-4 py-6 text-center text-sm text-deep-500">{emptyMessage}</p>}
+        </> : <GridView entries={detail.entries} rows={searched} days={competitionDays(weekStart, weekEnd)}
+          firstRecordDay={competition.start_date} lastRecordDay={lastRecordDay}
+          emptyMessage={query ? 'لا توجد نتائج مطابقة.' : 'لا يوجد متسابقون.'} done={done} pending={pending} canRecord={canRecord} today={today}
+          onToggle={(id, date, value) => record([id], date, value)}
+          onRemove={isAdmin && competition.status !== 'ended' ? (id, name) => setConfirm({ kind: 'remove', id, name }) : undefined} />}
+      </section>
+        : <CompetitionLeaderboard key={competition.id} competition={competition}>
+          {isAdmin && <section className="glass-card rounded-3xl p-5 sm:p-6" aria-labelledby="public-link-title">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><h2 id="public-link-title" className="font-bold text-deep-900">رابط المشاركة العام</h2><p className="mt-1 text-xs leading-5 text-deep-500">رابط يفتحه أي شخص دون تسجيل دخول. يعرض {competition.name_display === 'short' ? 'الاسم الأول وأول حرف من الثاني' : 'الأسماء كاملة'}{competition.show_photos ? ' مع صور الطلاب' : ''} و{competition.public_limit ? `أول ${arabicNumber(competition.public_limit)} مراكز` : 'كل من لديه نقاط'} فقط.</p></div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold"><input type="checkbox" role="switch" checked={competition.public_enabled} disabled={busy} onChange={e => setLink(e.target.checked)} className="h-5 w-5 accent-amber-500" />{competition.public_enabled ? 'مفعّل' : 'متوقف'}</label>
+            </div>
+            {competition.public_enabled && shareUrl && <div className="mt-4 space-y-3">
+              {competition.status === 'draft' && <p className="text-xs text-amber-700 dark:text-amber-300">سيعمل الرابط فور إطلاق المسابقة.</p>}
+              <div className="flex flex-col gap-2 sm:flex-row"><input readOnly dir="ltr" value={shareUrl} onFocus={e => e.target.select()} aria-label="الرابط العام" className="surface-field min-h-11 flex-1 rounded-xl px-3 text-sm" /><div className="flex gap-2"><button type="button" onClick={copyLink} className="water-btn min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-white">نسخ</button><a href={shareUrl} target="_blank" rel="noreferrer" className="water-btn-outline grid min-h-11 flex-1 place-items-center rounded-xl px-4 text-sm font-bold">فتح</a><button type="button" onClick={() => setShowQr(v => !v)} aria-expanded={showQr} className="water-btn-outline min-h-11 flex-1 rounded-xl px-4 text-sm font-bold">QR</button></div></div>
+              {showQr && <div className="rounded-2xl bg-white p-4"><RegistrationQr url={shareUrl} className="mx-auto h-56 w-56 max-w-full" /></div>}
+              <button type="button" disabled={busy} onClick={() => setLink(true, true)} className="text-xs font-bold text-red-600 dark:text-red-400">إنشاء رابط جديد وإبطال القديم</button>
+            </div>}
+          </section>}
+        </CompetitionLeaderboard>}
+    </div>
 
     {dialog === 'settings' && <CompetitionFormDialog competition={competition} onClose={() => setDialog(null)} onSaved={async () => { setDialog(null); await load(true); flash('تم حفظ الإعدادات') }} />}
     {dialog === 'export' && exportSelection && <StandingsExportDialog competition={competition} {...exportSelection} onClose={() => setDialog(null)} />}
@@ -237,19 +227,19 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   </div>
 }
 
-function DayNavigation({ day, today, start, end, label, onChange }: {
-  day: string; today: string; start: string; end: string; label: string; onChange: (day: string) => void
+function DayNavigation({ day, today, start, end, onChange }: {
+  day: string; today: string; start: string; end: string; onChange: (day: string) => void
 }) {
-  return <div className="flex items-center gap-2">
-    <button type="button" aria-label="اليوم السابق" disabled={day <= start} onClick={() => onChange(addDays(day, -1))} className="water-btn-outline grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg disabled:opacity-30">→</button>
-    <label className="min-w-0 text-center">
-      <span className="block text-xs text-deep-500">{day === today ? 'اليوم' : getArabicDay(day)}</span>
+  return <DateNavigation
+    previous={{ label: 'اليوم السابق', disabled: day <= start, onClick: () => onChange(addDays(day, -1)) }}
+    next={{ label: 'اليوم التالي', disabled: day >= end, onClick: () => onChange(addDays(day, 1)) }}>
+    <label className="block text-center">
+      <span className="block text-sm font-semibold text-deep-800">{day === today ? 'اليوم' : getArabicDay(day)}</span>
       <input type="date" value={day} min={start} max={end} onChange={event => {
         if (event.target.value) onChange(clampDay(event.target.value, start, end))
-      }} className="surface-field mt-1 min-h-10 rounded-xl px-2 text-sm font-bold" aria-label={label} />
+      }} className="surface-field mt-1 min-h-10 w-full rounded-xl px-2 text-xs font-bold sm:text-sm" aria-label="تاريخ التسجيل" />
     </label>
-    <button type="button" aria-label="اليوم التالي" disabled={day >= end} onClick={() => onChange(addDays(day, 1))} className="water-btn-outline grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg disabled:opacity-30">←</button>
-  </div>
+  </DateNavigation>
 }
 
 function weekLabel(start: string, end: string) {
@@ -261,13 +251,26 @@ function WeekNavigation({ start, end, weeksAgo, maxWeekPage, onChange }: {
 }) {
   const label = weeksAgo === 0 ? 'الأسبوع الحالي' : weeksAgo === 1 ? 'قبل أسبوع'
     : weeksAgo === 2 ? 'قبل أسبوعين' : `قبل ${arabicNumber(weeksAgo)} ${weeksAgo <= 10 ? 'أسابيع' : 'أسبوعًا'}`
-  return <div className="flex items-center justify-between gap-3">
-    <button type="button" disabled={weeksAgo >= maxWeekPage} onClick={() => onChange(weeksAgo + 1)} className="water-btn-outline min-h-11 whitespace-nowrap rounded-xl px-3 text-sm font-medium disabled:opacity-40">أسبوع أقدم</button>
-    <div className="min-w-0 text-center" aria-live="polite">
+  return <DateNavigation
+    previous={{ label: 'أسبوع أقدم', disabled: weeksAgo >= maxWeekPage, onClick: () => onChange(weeksAgo + 1) }}
+    next={{ label: 'أسبوع أحدث', disabled: weeksAgo === 0, onClick: () => onChange(weeksAgo - 1) }}>
+    <div className="text-center" aria-live="polite">
       <div className="text-sm font-semibold text-deep-800">{label}</div>
       <div className="mt-0.5 text-xs text-deep-500">{weekLabel(start, end)}</div>
     </div>
-    <button type="button" disabled={weeksAgo === 0} onClick={() => onChange(weeksAgo - 1)} className="water-btn-outline min-h-11 whitespace-nowrap rounded-xl px-3 text-sm font-medium disabled:opacity-40">أسبوع أحدث</button>
+  </DateNavigation>
+}
+
+type DateNavigationAction = { label: string; disabled: boolean; onClick: () => void }
+
+function DateNavigation({ previous, next, children }: {
+  previous: DateNavigationAction; next: DateNavigationAction; children: ReactNode
+}) {
+  const buttonClass = 'water-btn-outline min-h-11 w-28 max-w-full rounded-xl px-1.5 text-xs font-medium disabled:opacity-40 sm:px-3 sm:text-sm'
+  return <div className="grid h-[4.5rem] grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)] items-center gap-1 sm:gap-3">
+    <button type="button" disabled={previous.disabled} onClick={previous.onClick} className={`${buttonClass} justify-self-start`}>{previous.label}</button>
+    <div>{children}</div>
+    <button type="button" disabled={next.disabled} onClick={next.onClick} className={`${buttonClass} justify-self-end`}>{next.label}</button>
   </div>
 }
 
@@ -275,11 +278,11 @@ function ExportButton({ onClick, disabled }: { onClick: () => void; disabled?: b
   return <button type="button" onClick={onClick} disabled={disabled} className="water-btn-outline min-h-11 rounded-xl px-4 text-sm font-bold disabled:opacity-40">تصدير صورة</button>
 }
 
-function GridView({ entries, rows, days, firstRecordDay, lastRecordDay, filterDay, emptyMessage, toolbar,
+function GridView({ entries, rows, days, firstRecordDay, lastRecordDay, emptyMessage,
   done, pending, canRecord, today, onToggle, onRemove }: {
   entries: CompetitionDetail['entries']; rows: CompetitionDetail['participants']; days: string[];
-  firstRecordDay: string; lastRecordDay: string; filterDay: string | null; emptyMessage: string;
-  toolbar: ReactNode; done: Set<string>; pending: Set<string>; canRecord: boolean; today: string;
+  firstRecordDay: string; lastRecordDay: string; emptyMessage: string;
+  done: Set<string>; pending: Set<string>; canRecord: boolean; today: string;
   onToggle: (participantId: number, date: string, value: boolean) => void;
   onRemove?: (participantId: number, name: string) => void
 }) {
@@ -288,32 +291,16 @@ function GridView({ entries, rows, days, firstRecordDay, lastRecordDay, filterDa
   entries.forEach(entry => {
     if (weekDays.has(entry.date)) points.set(entry.participant_id, (points.get(entry.participant_id) ?? 0) + entry.points)
   })
-  return <section className="glass-card rounded-3xl p-3 sm:p-5">
-    <div className="mb-4">{toolbar}</div>
-    {rows.length === 0 ? <p className="py-6 text-center text-sm text-deep-500">{emptyMessage}</p> : <ScrollableTable>
+  return rows.length === 0 ? <p className="py-6 text-center text-sm text-deep-500">{emptyMessage}</p> : <ScrollableTable>
       <table className="min-w-full border-separate border-spacing-0 text-sm" aria-label="جدول المسابقة الأسبوعي">
-        <thead><tr><th scope="col" className="sticky right-0 z-10 bg-white/95 px-3 py-2 text-right text-xs font-bold text-deep-600 dark:bg-slate-900/95">المتسابق</th><th scope="col" className="px-2 py-2 text-xs font-bold text-deep-600">النقاط</th>{days.map(d => <th key={d} scope="col" className={`whitespace-nowrap px-1 py-2 text-xs font-semibold ${d === filterDay ? 'rounded-t-xl bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : d === today ? 'text-amber-600' : 'text-deep-500'}`}><span className="block">{getArabicDay(d)}</span>{shortDate(d)}</th>)}{onRemove && <th scope="col" aria-label="إجراءات" />}</tr></thead>
+        <thead><tr><th scope="col" className="sticky right-0 z-10 bg-white/95 px-3 py-2 text-right text-xs font-bold text-deep-600 dark:bg-slate-900/95">المتسابق</th><th scope="col" className="px-2 py-2 text-xs font-bold text-deep-600">النقاط</th>{days.map(d => <th key={d} scope="col" className={`whitespace-nowrap px-1 py-2 text-xs font-semibold ${d === today ? 'text-amber-600' : 'text-deep-500'}`}><span className="block">{getArabicDay(d)}</span>{shortDate(d)}</th>)}{onRemove && <th scope="col" aria-label="إجراءات" />}</tr></thead>
         <tbody>{rows.map(p => <tr key={p.id} className="border-t border-water-100">
           <th scope="row" className="sticky right-0 z-10 max-w-[10rem] truncate bg-white/95 px-3 py-1.5 text-right font-bold text-deep-800 dark:bg-slate-900/95">{p.name}</th>
           <td className="px-2 text-center font-bold text-deep-700">{arabicNumber(points.get(p.id) ?? 0)}</td>
           {days.map(d => { const key = entryKey(p.id, d), checked = done.has(key), enabled = canRecord && p.can_record && d >= firstRecordDay && d <= lastRecordDay && !pending.has(key)
-            return <td key={d} className={`p-0.5 text-center ${d === filterDay ? 'bg-amber-50 dark:bg-amber-950/30' : ''}`}><button type="button" aria-label={`${p.name} — ${d}: ${checked ? 'أنجز' : 'لم يُسجل'}`} aria-pressed={checked} disabled={!enabled} onClick={() => onToggle(p.id, d, !checked)} className={`h-9 w-9 rounded-xl text-sm font-bold transition ${checked ? 'bg-emerald-500 text-white' : 'bg-water-50 text-transparent hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700'} ${!enabled ? 'cursor-default' : ''}`}>✓</button></td> })}
+            return <td key={d} className="p-0.5 text-center"><button type="button" aria-label={`${p.name} — ${d}: ${checked ? 'أنجز' : 'لم يُسجل'}`} aria-pressed={checked} disabled={!enabled} onClick={() => onToggle(p.id, d, !checked)} className={`h-9 w-9 rounded-xl text-sm font-bold transition ${checked ? 'bg-emerald-500 text-white' : 'bg-water-50 text-transparent hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700'} ${!enabled ? 'cursor-default' : ''}`}>✓</button></td> })}
           {onRemove && <td className="px-2"><button type="button" onClick={() => onRemove(p.id, p.name)} className="min-h-9 rounded-xl px-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40" aria-label={`إزالة ${p.name}`}>إزالة</button></td>}
         </tr>)}</tbody>
       </table>
-    </ScrollableTable>}
-  </section>
-}
-
-export function Podium({ rows, showPhotos = false }: { rows: { name: string; points: number; trophy: CompetitionStanding['trophy']; rank: number; completed?: boolean; photo?: string | null }[]; showPhotos?: boolean }) {
-  const podium = podiumOrder(rows)
-  if (!podium.length) return null
-  const heights: Record<string, string> = { gold: 'h-28 sm:h-32', silver: 'h-20 sm:h-24', bronze: 'h-14 sm:h-16' }
-  return <ol className="flex items-end justify-center gap-2 sm:gap-4" aria-label="منصة التتويج">{podium.map((row, index) => row.trophy && <li key={`${row.name}-${index}`} className="flex w-1/3 max-w-[11rem] flex-col items-center text-center">
-    <TrophyCup trophy={row.trophy} labelled className={row.trophy === 'gold' ? 'h-16 w-16 drop-shadow-lg sm:h-20 sm:w-20' : 'h-12 w-12 sm:h-14 sm:w-14'} />
-    {showPhotos && <StudentAvatar photo={row.photo} name={row.name} className={`mt-2 ring-4 ${TROPHY_META[row.trophy].ring} ${row.trophy === 'gold' ? 'h-20 w-20 text-2xl sm:h-24 sm:w-24' : 'h-14 w-14 text-lg sm:h-16 sm:w-16'}`} />}
-    <span className="mt-2 line-clamp-2 text-sm font-extrabold text-deep-900 sm:text-base">{row.name}{row.completed && <span className="mr-1" title="أتم المسابقة">⭐</span>}</span>
-    <span className={`text-xs font-bold ${TROPHY_META[row.trophy].text}`}>{arabicNumber(row.points)} نقطة</span>
-    <span className={`mt-2 grid w-full place-items-center rounded-t-2xl ${heights[row.trophy]} ${row.trophy === 'gold' ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950' : row.trophy === 'silver' ? 'bg-gradient-to-b from-slate-200 to-slate-400 text-slate-800' : 'bg-gradient-to-b from-orange-300 to-orange-500 text-orange-950'} text-2xl font-black`}>{arabicNumber(row.rank)}</span>
-  </li>)}</ol>
+    </ScrollableTable>
 }

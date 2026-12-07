@@ -19,6 +19,7 @@ export interface Competition {
   updated_at: string
   /** Present for administrators only. */
   public_url?: string | null
+  public_share_caption?: string | null
   /** Daily WhatsApp standings image (administrators only). */
   whatsapp_group_id?: string | null
   whatsapp_send_time?: string | null
@@ -44,6 +45,7 @@ export interface CompetitionStanding {
   rank: number
   trophy: Trophy | null
   completed: boolean
+  photo?: string | null
 }
 export interface CompetitionDetail {
   competition: Competition
@@ -91,6 +93,7 @@ export interface StudentCompetitionCard {
 }
 
 export const STATUS_LABELS: Record<CompetitionStatus, string> = { draft: 'مسودة', active: 'جارية', ended: 'انتهت' }
+export const LIVE_RESULTS_LABEL = 'لوحة النتائج المباشرة'
 
 export const TROPHY_META: Record<Trophy, { label: string; color: string; ring: string; text: string }> = {
   gold: { label: 'المركز الأول', color: '#f5b301', ring: 'ring-amber-300 dark:ring-amber-500/60', text: 'text-amber-600 dark:text-amber-300' },
@@ -149,8 +152,13 @@ export function arabicNumber(value: number): string {
   return new Intl.NumberFormat('ar-EG').format(value)
 }
 
-export function shortDate(day: string): string {
-  return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`))
+export function shortDate(day: string, locale = 'ar-EG'): string {
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`))
+}
+
+export function weeklyResultsTitle(week: CompetitionWeek): string {
+  const lastDay = week.end < week.latest_day ? week.end : week.latest_day
+  return `الترتيب الاسبوعي حتى اليوم ${shortDate(lastDay, 'ar-EG-u-nu-latn')}`
 }
 
 /**

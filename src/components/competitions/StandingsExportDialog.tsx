@@ -2,26 +2,31 @@
 
 import { useEffect, useState } from 'react'
 import { TripDialog } from '@/components/trips/TripForms'
-import { canvasToPng } from '@/lib/competition-poster'
+import { canvasToPng, renderWeeklyLeaderboard } from '@/lib/competition-poster'
 import { api, request } from '@/lib/api'
-import type { Competition, CompetitionPosterView } from '@/lib/competitions'
+import { LIVE_RESULTS_LABEL, type Competition, type CompetitionPosterView, type WeeklyStandings } from '@/lib/competitions'
 
-const VIEW_LABELS: Record<CompetitionPosterView, string> = {
+type ExportView = CompetitionPosterView | 'leaderboard'
+
+const VIEW_LABELS: Record<ExportView, string> = {
   daily: 'حضور الفجر اليومي',
   weekly: 'الترتيب الأسبوعي',
+  leaderboard: LIVE_RESULTS_LABEL,
 }
 
-export default function StandingsExportDialog({ competition, view, day, periodLabel, onClose }: {
+type Props = {
   competition: Competition
-  view: CompetitionPosterView
-  day: string
   periodLabel?: string
   onClose: () => void
-}) {
+} & ({ view: CompetitionPosterView; day: string; standings?: never }
+  | { view: 'leaderboard'; standings: WeeklyStandings; day?: never })
+
+export default function StandingsExportDialog(props: Props) {
+  const { competition, view, periodLabel, onClose, standings } = props
+  const day = props.view === 'leaderboard' ? props.standings.week.start : props.day
+  const caption = view === 'leaderboard' ? competition.public_share_caption : null
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null)
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const [messageError, setMessageError] = useState('')
   const [copying, setCopying] = useState(false)
   const [copyNotice, setCopyNotice] = useState('')
   const [sending, setSending] = useState(false)
@@ -30,46 +35,35 @@ export default function StandingsExportDialog({ competition, view, day, periodLa
     const controller = new AbortController()
     let url = ''
     setPreview(null); setError(''); setCopyNotice('')
-    setMessage(''); setMessageError('')
     const query = new URLSearchParams({ on: day, view })
-    request<Blob>(`/competitions/${competition.id}/poster?${query}`, { signal: controller.signal }, 'blob').then(blob => {
+    const image = standings
+      ? renderWeeklyLeaderboard(competition.title, standings.week, standings.standings)
+      : request<Blob>(`/competitions/${competition.id}/poster?${query}`, { signal: controller.signal }, 'blob')
+    image.then(blob => {
       if (controller.signal.aborted) return
       url = URL.createObjectURL(blob)
       setPreview({ blob, url })
     }).catch(err => !controller.signal.aborted && setError(err.message || 'تعذر إنشاء الصورة'))
-    if (view === 'daily') {
-      const messageQuery = new URLSearchParams({ on: day, kind: 'weekly' })
-      request<Blob>(`/competitions/${competition.id}/poster/message?${messageQuery}`, { signal: controller.signal }, 'blob')
-        .then(blob => blob.text())
-        .then(text => { if (!controller.signal.aborted) setMessage(text) })
-        .catch(() => { if (!controller.signal.aborted) setMessageError('تعذر تحميل نص الترتيب الأسبوعي.') })
-    }
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [competition.id, day, view])
+  }, [competition.id, competition.title, day, standings, view])
 
-  const fileName = `${competition.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'competition'} - ${VIEW_LABELS[view]} - ${day}.jpg`
+  const extension = view === 'leaderboard' ? 'png' : 'jpg'
+  const fileName = `${competition.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'competition'} - ${VIEW_LABELS[view]} - ${day}.${extension}`
   const download = () => {
     if (!preview) return
     const link = document.createElement('a')
     link.href = preview.url; link.download = fileName
     link.click()
   }
-  const file = preview ? new File([preview.blob], fileName, { type: 'image/jpeg' }) : null
+  const file = preview ? new File([preview.blob], fileName, { type: preview.blob.type }) : null
   const canShare = !!file && typeof navigator !== 'undefined' && !!navigator.canShare?.({ files: [file] })
   const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard?.write && typeof ClipboardItem !== 'undefined'
-  const copyMessage = async () => {
-    try {
-      await navigator.clipboard.writeText(message)
-      setCopyNotice('تم نسخ نص واتساب.')
-    } catch {
-      setCopyNotice('يمكنك تحديد النص ونسخه يدويًا.')
-    }
-  }
+  const canCopyText = typeof navigator !== 'undefined' && !!navigator.clipboard?.writeText
   const copy = async () => {
     if (!preview || !canCopy) return
     setCopying(true); setCopyNotice('')
     try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': posterPng(preview.blob) })])
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': preview.blob.type === 'image/png' ? preview.blob : posterPng(preview.blob) })])
       setCopyNotice('تم نسخ الصورة. يمكنك لصقها في المحادثة وإرسالها بنفسك.')
     } catch {
       setCopyNotice('تعذر نسخ الصورة. يمكنك تنزيلها أو مشاركتها بدلاً من ذلك.')
@@ -77,16 +71,25 @@ export default function StandingsExportDialog({ competition, view, day, periodLa
   }
   const share = async () => {
     if (!file) return
-    const withMessage = { files: [file], text: message }
-    const data = view === 'daily' && message && navigator.canShare?.(withMessage) ? withMessage : { files: [file] }
-    try { await navigator.share(data) } catch { /* cancelled */ }
+    const image = { files: [file] }
+    const withCaption = { ...image, text: caption ?? undefined }
+    try { await navigator.share(caption && navigator.canShare?.(withCaption) ? withCaption : image) } catch { /* cancelled */ }
+  }
+  const copyCaption = async () => {
+    if (!caption) return
+    try {
+      await navigator.clipboard.writeText(caption)
+      setCopyNotice('تم نسخ النص المرفق.')
+    } catch {
+      setCopyNotice('يمكنك تحديد النص ونسخه يدويًا.')
+    }
   }
   const sendToGroup = async () => {
-    if (!preview || sending) return
+    if (!file || sending || !competition.whatsapp_group_id) return
     setSending(true); setCopyNotice('')
     try {
-      await api.sendCompetitionWhatsApp(competition.id, day, view)
-      setCopyNotice(view === 'daily' ? 'تم إرسال الصورة ونص الترتيب إلى مجموعة واتساب.' : 'تم إرسال الصورة إلى مجموعة واتساب المحددة في إعدادات المسابقة.')
+      await api.sendCompetitionExport(competition.id, day, file, view === 'leaderboard')
+      setCopyNotice(caption ? 'تم إرسال الصورة والنص المرفق إلى مجموعة واتساب.' : 'تم إرسال الصورة إلى مجموعة واتساب المحددة في إعدادات المسابقة.')
     } catch (err) {
       setCopyNotice(err instanceof Error ? err.message : 'تعذر الإرسال إلى واتساب.')
     } finally {
@@ -97,24 +100,24 @@ export default function StandingsExportDialog({ competition, view, day, periodLa
   return <TripDialog title={`تصدير صورة ${VIEW_LABELS[view]}`} subtitle={periodLabel} onClose={onClose} busy={sending}>
     <div className="max-h-[55dvh] min-h-64 overflow-auto rounded-2xl bg-slate-950">
       {error ? <p role="alert" className="p-6 text-sm text-red-300">{error}</p>
-        : preview ? <img src={preview.url} alt={`رجال الفجر، ${VIEW_LABELS[view]}`} className="mx-auto w-full" />
+        : preview ? <img src={preview.url} alt={VIEW_LABELS[view]} className="mx-auto w-full" />
         : <div className="grid min-h-64 place-items-center"><span className="h-8 w-8 animate-spin rounded-full border-4 border-slate-700 border-t-amber-400" aria-label="جاري إنشاء الصورة" /></div>}
     </div>
     <div className="mt-5 flex flex-wrap gap-2">
       <button type="button" disabled={!preview || !canCopy || copying} onClick={copy} className="water-btn-outline min-h-11 flex-1 rounded-xl px-4 text-sm font-bold disabled:opacity-40">{copying ? 'جاري النسخ…' : 'نسخ الصورة'}</button>
       <button type="button" disabled={!preview} onClick={download} className="water-btn min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-white disabled:opacity-40">تنزيل الصورة</button>
-      {canShare && <button type="button" disabled={view === 'daily' && !message && !messageError} onClick={share} className="water-btn-outline min-h-11 flex-1 rounded-xl px-4 text-sm font-bold disabled:opacity-40">مشاركة</button>}
-      {competition.whatsapp_group_id && <button type="button" disabled={!preview || sending} onClick={sendToGroup} className="water-btn min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-white disabled:opacity-40">{sending ? 'جارٍ الإرسال…' : 'إرسال إلى مجموعة واتساب'}</button>}
+      {canShare && <button type="button" onClick={share} className="water-btn-outline min-h-11 flex-1 rounded-xl px-4 text-sm font-bold">مشاركة</button>}
+      <button type="button" disabled={!preview || sending || !competition.whatsapp_group_id} onClick={sendToGroup} className="water-btn min-h-11 flex-1 rounded-xl px-4 text-sm font-bold text-white disabled:opacity-40">{sending ? 'جارٍ الإرسال…' : 'إرسال عبر واتساب'}</button>
     </div>
-    {view === 'daily' && <div className="mt-5 space-y-2">
+    {caption && <div className="mt-4 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label id="competition-whatsapp-message-label" htmlFor={message ? 'competition-whatsapp-message' : undefined} className="text-sm font-bold">نص واتساب</label>
-        {message && <button type="button" onClick={copyMessage} className="water-btn-outline min-h-11 rounded-xl px-4 text-sm font-bold">نسخ النص</button>}
+        <label htmlFor="standings-export-caption" className="text-sm font-bold">النص المرفق</label>
+        <button type="button" disabled={!canCopyText} onClick={copyCaption} className="water-btn-outline min-h-11 rounded-xl px-4 text-sm font-bold disabled:opacity-40">نسخ النص</button>
       </div>
-      {message ? <textarea id="competition-whatsapp-message" readOnly value={message} rows={Math.min(message.split('\n').length, 6)} className="w-full rounded-xl border border-water-200 bg-transparent p-3 text-sm leading-6 text-deep-800" />
-        : messageError ? <p role="alert" className="text-sm text-deep-600">{messageError}</p>
-        : <p role="status" className="text-sm text-deep-600">جارٍ تحميل نص الترتيب…</p>}
+      <textarea id="standings-export-caption" readOnly rows={4} value={caption} className="surface-field w-full rounded-xl p-3 text-sm leading-6" />
     </div>}
+    {view === 'leaderboard' && !caption && <p className="mt-3 text-sm text-deep-500">فعّل رابط المشاركة العام للمسابقة لإرفاقه بالصورة.</p>}
+    {!competition.whatsapp_group_id && <p className="mt-3 text-sm text-deep-500">يتطلب الإرسال اختيار مجموعة واتساب في إعدادات المسابقة.</p>}
     {copyNotice && <p role="status" className="mt-3 text-sm text-deep-600">{copyNotice}</p>}
   </TripDialog>
 }

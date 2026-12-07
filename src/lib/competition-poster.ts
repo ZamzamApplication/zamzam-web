@@ -1,4 +1,5 @@
-import { TROPHY_META, arabicNumber, podiumOrder, shortDate, type Competition, type CompetitionStanding, type Trophy } from '@/lib/competitions'
+import { TROPHY_META, arabicNumber, podiumOrder, shortDate, weeklyResultsTitle, type Competition, type CompetitionStanding, type CompetitionWeek, type Trophy } from '@/lib/competitions'
+import { mediaUrl } from '@/lib/format'
 
 /** Poster rendering for sharing a competition's standings as a PNG (drawn on a canvas, no DOM screenshotting). */
 
@@ -287,4 +288,90 @@ export async function renderStandingsPoster(competition: Competition, standings:
 
 export function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('تعذر إنشاء الصورة')), 'image/png'))
+}
+
+async function loadLeaderboardPhoto(photo: string | null | undefined): Promise<HTMLImageElement | null> {
+  const src = mediaUrl(photo)
+  if (!src) return null
+  const image = new Image()
+  image.crossOrigin = 'anonymous'
+  image.src = src
+  try {
+    await image.decode()
+    return image
+  } catch {
+    return null
+  }
+}
+
+export async function renderWeeklyLeaderboard(title: string, week: CompetitionWeek, rows: CompetitionStanding[]): Promise<Blob> {
+  const [font, photos] = await Promise.all([fontFamily(), Promise.all(rows.map(row => loadLeaderboardPhoto(row.photo)))])
+  const canvas = document.createElement('canvas')
+  const columnWidth = 400
+  const rowHeight = 36
+  const groupGap = 16
+  const margin = 24
+  const headerHeight = 114
+  const columns = Math.max(1, Math.ceil(rows.length / 250))
+  const rowsPerColumn = Math.ceil(rows.length / columns)
+  let groupOffset = 0
+  const positions = rows.map((row, index) => {
+    const column = Math.floor(index / rowsPerColumn)
+    const rowIndex = index % rowsPerColumn
+    if (rowIndex === 0) groupOffset = 0
+    else if (row.points !== rows[index - 1].points) groupOffset += groupGap
+    return { row, column, top: headerHeight + rowIndex * rowHeight + groupOffset }
+  })
+  canvas.width = 2 * margin + columnWidth * columns
+  canvas.height = Math.max(headerHeight, ...positions.map(position => position.top)) + rowHeight + margin
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('تعذر إنشاء الصورة')
+  ctx.direction = 'rtl'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#0f172a'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#f8fafc'
+  ctx.font = `900 26px ${font}`
+  ctx.fillText(weeklyResultsTitle(week), canvas.width / 2, 42, canvas.width - 2 * margin)
+  ctx.font = `700 18px ${font}`
+  ctx.fillStyle = '#67e8f9'
+  ctx.fillText(title, canvas.width / 2, 80, canvas.width - 2 * margin)
+
+  if (!rows.length) {
+    ctx.fillText('لم تُسجّل نقاط لهذا الأسبوع.', canvas.width / 2, headerHeight + rowHeight / 2)
+  }
+  positions.forEach(({ row, column, top }, index) => {
+    const left = canvas.width - margin - (column + 1) * columnWidth
+    const middle = top + rowHeight / 2
+    ctx.fillStyle = '#1e293b'
+    ctx.fillRect(left + 4, top + 2, columnWidth - 8, rowHeight - 4)
+    const avatarCenter = left + columnWidth - 24
+    const avatarRadius = 14
+    ctx.beginPath()
+    ctx.arc(avatarCenter, middle, avatarRadius, 0, 2 * Math.PI)
+    const photo = photos[index]
+    if (photo) {
+      const size = Math.min(photo.naturalWidth, photo.naturalHeight)
+      ctx.save()
+      ctx.clip()
+      ctx.drawImage(photo, (photo.naturalWidth - size) / 2, (photo.naturalHeight - size) / 2, size, size,
+        avatarCenter - avatarRadius, middle - avatarRadius, avatarRadius * 2, avatarRadius * 2)
+      ctx.restore()
+    } else {
+      ctx.fillStyle = '#334155'
+      ctx.fill()
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#67e8f9'
+      ctx.fillText(row.name.trim().charAt(0), avatarCenter, middle)
+    }
+    ctx.textAlign = 'right'
+    ctx.fillStyle = '#f8fafc'
+    ctx.fillText(row.name, left + columnWidth - 46, middle, columnWidth - 155)
+    ctx.textAlign = 'left'
+    ctx.fillText(`${arabicNumber(row.points)} نقطة`, left + 14, middle, 82)
+  })
+  return canvasToPng(canvas)
 }

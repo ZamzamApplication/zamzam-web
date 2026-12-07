@@ -43,7 +43,7 @@ export function CompetitionFormDialog({ competition, onClose, onSaved }: { compe
         <label className="text-sm font-semibold">نقاط وسام الإتمام<input type="number" min={1} placeholder="اختياري" value={values.completion_threshold ?? ''} onChange={e => set('completion_threshold', e.target.value ? Number(e.target.value) : null)} className={tripField} /><span className="mt-1 block text-xs font-normal text-deep-500">كل من يصل لها يحصل على ⭐ بغض النظر عن ترتيبه.</span></label>
       </div>
       <fieldset className="rounded-2xl border border-water-200 p-4">
-        <legend className="px-1 text-sm font-bold">لوحة المتصدرين العامة</legend>
+        <legend className="px-1 text-sm font-bold">مشاركة لوحة النتائج المباشرة</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-semibold">طريقة عرض الأسماء<select value={values.name_display} onChange={e => set('name_display', e.target.value as CompetitionInput['name_display'])} className={tripField}><option value="short">الاسم الأول + أول حرف (أحمد م.)</option><option value="full">الاسم كاملاً</option></select></label>
           <label className="text-sm font-semibold">عدد المراكز المعروضة<select value={values.public_limit} onChange={e => set('public_limit', Number(e.target.value))} className={tripField}>{[3, 5, 10, 20, 50].map(n => <option key={n} value={n}>أول {n}</option>)}<option value={0}>كل من لديه نقاط</option></select></label>
