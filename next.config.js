@@ -7,11 +7,13 @@ const securityHeaders = [
     key: 'Content-Security-Policy',
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'",
+      // Next's development compiler evaluates modules, so dev-only unsafe-eval keeps
+      // hydration working without widening the production policy.
+      `script-src 'self' 'unsafe-inline'${production ? '' : " 'unsafe-eval'"}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://zamzam-api.fly.dev",
       "media-src 'self'",
-      "connect-src 'self'",
+      `connect-src 'self'${production ? '' : ' ws: wss:'}`,
       "font-src 'self' data:",
       "object-src 'none'",
       "base-uri 'self'",
