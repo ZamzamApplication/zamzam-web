@@ -1,5 +1,6 @@
 export type CompetitionStatus = 'draft' | 'active' | 'ended'
 export type Trophy = 'gold' | 'silver' | 'bronze'
+export type CompetitionPosterView = 'daily' | 'weekly'
 
 export interface Competition {
   id: number
@@ -24,7 +25,7 @@ export interface Competition {
   whatsapp_timezone?: string
   whatsapp_last_sent_on?: string | null
   whatsapp_last_error?: string | null
-  /** Previously saved caption template. Fajr messages use the selected day's attendance. */
+  /** Previously saved caption template. */
   whatsapp_caption?: string | null
   participant_count?: number
 }
@@ -47,6 +48,7 @@ export interface CompetitionStanding {
 export interface CompetitionDetail {
   competition: Competition
   local_date: string
+  week_start_day: number
   participants: CompetitionParticipant[]
   entries: CompetitionEntry[]
   standings: CompetitionStanding[]
@@ -106,6 +108,11 @@ export function addDays(day: string, amount: number): string {
   const date = new Date(`${day}T12:00:00Z`)
   date.setUTCDate(date.getUTCDate() + amount)
   return date.toISOString().slice(0, 10)
+}
+
+export function competitionWeekStart(day: string, weekStartDay: number): string {
+  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay()
+  return addDays(day, -((weekday - weekStartDay + 7) % 7))
 }
 
 export function clampDay(day: string, start: string, end: string): string {

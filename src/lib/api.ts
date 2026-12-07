@@ -126,9 +126,10 @@ export const api = {
   setCompetitionWhatsApp(id: number, groupId: string | null, sendTime: string | null, timezone: string, caption: string | null) {
     return request<import('./competitions').Competition>(`/competitions/${id}/whatsapp`, { method: 'PUT', body: JSON.stringify({ group_id: groupId, send_time: sendTime, timezone, caption }) })
   },
-  sendCompetitionWhatsApp(id: number, day?: string) {
-    const query = day ? `?on=${encodeURIComponent(day)}` : ''
-    return request<{ ok: boolean }>(`/competitions/${id}/whatsapp/send${query}`, { method: 'POST' })
+  sendCompetitionWhatsApp(id: number, day?: string, view: import('./competitions').CompetitionPosterView = 'weekly') {
+    const query = new URLSearchParams({ view })
+    if (day) query.set('on', day)
+    return request<{ ok: boolean }>(`/competitions/${id}/whatsapp/send?${query}`, { method: 'POST' })
   },
   getCompetitionStudents() {
     return request<import('./competitions').CompetitionStudent[]>('/competitions/students')

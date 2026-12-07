@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, clampDay, competitionDays, elapsedDays, entryKey, entrySet, localToday, podiumOrder, publicToken, type Trophy } from './competitions'
+import { addDays, clampDay, competitionDays, competitionWeekStart, elapsedDays, entryKey, entrySet, localToday, podiumOrder, publicToken, type Trophy } from './competitions'
 
 describe('competition dates', () => {
   it('walks calendar days across month and year boundaries', () => {
@@ -14,6 +14,11 @@ describe('competition dates', () => {
     expect(elapsedDays('2026-11-01', '2026-11-05', '2026-12-25')).toHaveLength(5)
     expect(clampDay('2026-10-01', '2026-11-01', '2026-11-30')).toBe('2026-11-01')
     expect(clampDay('2026-12-09', '2026-11-01', '2026-11-30')).toBe('2026-11-30')
+  })
+  it('aligns the calendar to the center’s selected first weekday', () => {
+    expect(competitionWeekStart('2026-12-07', 0)).toBe('2026-12-06')
+    expect(competitionWeekStart('2026-12-07', 6)).toBe('2026-12-05')
+    expect(competitionWeekStart('2026-12-01', 5)).toBe('2026-11-27')
   })
   it('uses the local calendar day, not UTC', () => {
     expect(localToday(new Date(2026, 10, 25, 4, 30))).toBe('2026-11-25')

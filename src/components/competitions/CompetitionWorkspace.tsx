@@ -11,18 +11,22 @@ import ScrollableTable from '@/components/ScrollableTable'
 import TrophyCup from '@/components/competitions/TrophyCup'
 import StudentAvatar from '@/components/competitions/StudentAvatar'
 import CompetitionWhatsAppCard from '@/components/competitions/CompetitionWhatsAppCard'
-import CompetitionPeriod from '@/components/competitions/CompetitionPeriod'
 import StandingsExportDialog from '@/components/competitions/StandingsExportDialog'
 import { AddCompetitorsDialog, CompetitionFormDialog } from '@/components/competitions/CompetitionForms'
 import { matchesTripSearch } from '@/lib/trips'
 import {
-  STATUS_LABELS, TROPHY_META, addDays, arabicNumber, clampDay, elapsedDays, entryKey, entrySet, localToday,
-  podiumOrder, publicToken, shortDate, type CompetitionDetail, type CompetitionStanding, type CompetitionStatus, type WeeklyStandings,
+  STATUS_LABELS, TROPHY_META, addDays, arabicNumber, clampDay, competitionDays, competitionWeekStart, entryKey, entrySet, localToday,
+  podiumOrder, publicToken, shortDate, type CompetitionDetail, type CompetitionPosterView, type CompetitionStanding,
+  type CompetitionStatus,
 } from '@/lib/competitions'
 import { getArabicDay } from '@/lib/format'
 
-type Tab = 'day' | 'grid' | 'standings'
+type Tab = 'day' | 'grid'
 type DoneFilter = 'all' | 'done' | 'not_done'
+const tabs: { key: Tab; label: string }[] = [
+  { key: 'day', label: 'العرض اليومي' },
+  { key: 'grid', label: 'العرض الأسبوعي' },
+]
 
 export default function CompetitionWorkspace({ competitionId }: { competitionId: number }) {
   const [detail, setDetail] = useState<CompetitionDetail | null>(null)
@@ -30,7 +34,9 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState<Tab>('day')
-  const [day, setDay] = useState(localToday())
+  const [selectedDay, setDay] = useState<string | null>(null)
+  const [selectedGridDay, setGridDay] = useState<string | null>(null)
+  const [weekPage, setWeekPage] = useState(0)
   const [query, setQuery] = useState('')
   const [doneFilter, setDoneFilter] = useState<DoneFilter>('all')
   const [pending, setPending] = useState<Set<string>>(new Set())
@@ -39,10 +45,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const [busy, setBusy] = useState(false)
   const [showQr, setShowQr] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
-  const [scope, setScope] = useState('current')
-  const [weekly, setWeekly] = useState<{ scope: string; detail: CompetitionDetail; data?: WeeklyStandings; error?: string } | null>(null)
-  const [weekRetry, setWeekRetry] = useState(0)
-  const [exportDay, setExportDay] = useState('')
+  const [exportSelection, setExportSelection] = useState<{ view: CompetitionPosterView; day: string; periodLabel?: string } | null>(null)
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -50,47 +53,47 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
     try {
       const next = await api.getCompetition(competitionId)
       setDetail(next)
-      setDay(current => clampDay(current, next.competition.start_date, next.competition.end_date))
     } catch (err: any) { setError(err.message || 'تعذر تحميل المسابقة') } finally { setLoading(false) }
   }, [competitionId])
   useEffect(() => {
     setIsAdmin(can(storedUser(), 'competitions.manage'))
     void load()
   }, [load])
-  useEffect(() => {
-    if (tab !== 'standings' || scope === 'overall' || !detail) return
-    const controller = new AbortController()
-    api.getCompetitionStandings(competitionId, scope, controller.signal).then(data => {
-      if (!controller.signal.aborted) setWeekly({ scope, detail, data })
-    }).catch(() => {
-      if (!controller.signal.aborted) setWeekly({ scope, detail, error: 'تعذر تحميل ترتيب الأسبوع' })
-    })
-    return () => controller.abort()
-  }, [competitionId, detail, scope, tab, weekRetry])
-
   const done = useMemo(() => entrySet(detail?.entries ?? []), [detail])
   if (loading) return <div className="page-loading" aria-label="جاري تحميل المسابقة" />
   if (!detail) return <AsyncState message={error || 'المسابقة غير موجودة'} onRetry={() => load()} />
 
-  const { competition, participants, standings } = detail
-  const today = localToday()
-  const latestExportDay = clampDay(detail.local_date ?? today, competition.start_date, competition.end_date)
-  const selectedWeek = weekly?.scope === scope && weekly.detail === detail ? weekly : null
-  const ranked = scope === 'overall' ? standings : selectedWeek?.data?.standings
-  const exportDateForView = tab === 'standings' ? selectedWeek?.data?.week.end ?? latestExportDay : day
-  const openExport = (date: string) => {
-    setExportDay(clampDay(date, competition.start_date, latestExportDay))
+  const { competition, participants } = detail
+  const today = detail.local_date ?? localToday()
+  const tomorrow = addDays(today, 1)
+  const lastRecordDay = tomorrow < competition.end_date ? tomorrow : competition.end_date
+  const latestAllowed = lastRecordDay < competition.start_date ? competition.start_date : lastRecordDay
+  const day = clampDay(selectedDay ?? today, competition.start_date, latestAllowed)
+  const calendarStart = detail.week_start_day ?? 6
+  const newestWeek = competitionWeekStart(clampDay(today, competition.start_date, competition.end_date), calendarStart)
+  const firstWeek = competitionWeekStart(competition.start_date, calendarStart)
+  const maxWeekPage = Math.round((Date.parse(newestWeek) - Date.parse(firstWeek)) / 604_800_000)
+  const weeksAgo = Math.min(weekPage, maxWeekPage)
+  const weekStart = addDays(newestWeek, -7 * weeksAgo)
+  const weekEnd = addDays(weekStart, 6)
+  const firstWeekDay = weekStart < competition.start_date ? competition.start_date : weekStart
+  const lastWeekDay = weekEnd < lastRecordDay ? weekEnd : lastRecordDay
+  const hasWeekDays = firstWeekDay <= lastWeekDay
+  const gridDay = hasWeekDays ? clampDay(selectedGridDay ?? today, firstWeekDay, lastWeekDay) : firstWeekDay
+  const filterDate = tab === 'day' ? day : gridDay
+  const openExport = (view: CompetitionPosterView, exportDay: string, periodLabel: string) => {
+    setExportSelection({ view, day: exportDay, periodLabel })
     setDialog('export')
   }
-  const canRecord = competition.status === 'active'
+  const canRecord = competition.status === 'active' && competition.start_date <= lastRecordDay
   const searched = participants.filter(p => matchesTripSearch({ name: p.name, phone: '', student_code: '', sheikh_name: '' }, query))
   // Rows still saving stay put so a tap doesn't make the student vanish from a filtered list mid-request.
   const visible = doneFilter === 'all' ? searched : searched.filter(p => {
-    const key = entryKey(p.id, day)
+    const key = entryKey(p.id, filterDate)
     return pending.has(key) || done.has(key) === (doneFilter === 'done')
   })
   const markable = visible.filter(p => p.can_record)
-  const doneCount = participants.filter(p => done.has(entryKey(p.id, day))).length
+  const doneCount = participants.filter(p => done.has(entryKey(p.id, filterDate))).length
   const doneFilters: { key: DoneFilter; label: string; count: number }[] = [
     { key: 'all', label: 'الكل', count: participants.length },
     { key: 'done', label: 'أنجزوا', count: doneCount },
@@ -98,7 +101,6 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   ]
   const doneFilterGroup = <div className="mt-3 flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="radiogroup" aria-label="تصفية حسب الإنجاز في هذا اليوم">{doneFilters.map(item => <button key={item.key} type="button" role="radio" aria-checked={doneFilter === item.key} onClick={() => setDoneFilter(item.key)} className={`min-h-11 flex-1 rounded-xl px-2 text-sm font-bold transition ${doneFilter === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label} <span className="text-xs font-normal">({arabicNumber(item.count)})</span></button>)}</div>
   const emptyMessage = query ? 'لا توجد نتائج مطابقة.' : doneFilter === 'done' ? 'لم ينجز أحد التحدي في هذا اليوم بعد.' : doneFilter === 'not_done' ? 'أنجز الجميع التحدي في هذا اليوم 🎉' : 'لا يوجد متسابقون.'
-  const latestAllowed = addDays(today, 1) < competition.end_date ? addDays(today, 1) : competition.end_date
   const token = publicToken(competition.public_url)
   const shareUrl = token && typeof window !== 'undefined' ? `${window.location.origin}/leaderboard/${token}` : ''
 
@@ -145,8 +147,6 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
     catch (err: any) { flash(err.message || 'تعذر الإزالة') } finally { setBusy(false); setConfirm(null) }
   }
 
-  const tabs: { key: Tab; label: string }[] = [{ key: 'day', label: 'تسجيل يومي' }, { key: 'grid', label: 'الجدول الكامل' }, { key: 'standings', label: 'الترتيب' }]
-
   return <div className="mx-auto max-w-6xl space-y-5 pb-24 md:pb-6">
     <div className="flex items-center justify-between gap-3"><Link href="/competitions" className="text-sm font-bold text-blue-700 dark:text-cyan-300">→ كل المسابقات</Link>{notice && <span role="status" className="rounded-full bg-slate-900 px-4 py-1.5 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{notice}</span>}</div>
 
@@ -183,26 +183,24 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
       </div>}
     </section>}
 
-    {isAdmin && <CompetitionWhatsAppCard competition={competition} onExport={() => openExport(exportDateForView)} onChanged={async message => { await load(true); flash(message) }} />}
+    {isAdmin && <CompetitionWhatsAppCard competition={competition} onChanged={async message => { await load(true); flash(message) }} />}
 
     <div className="flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="tablist">{tabs.map(item => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => setTab(item.key)} className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-bold transition ${tab === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label}</button>)}</div>
 
-    {participants.length === 0 ? <div className="glass-card rounded-3xl px-6 py-12 text-center"><h2 className="font-bold text-deep-800">لا يوجد متسابقون بعد</h2><p className="mt-2 text-sm text-deep-500">{isAdmin ? 'أضف حلقة كاملة أو تصنيفاً بضغطة واحدة.' : 'سيضيف المدير المتسابقين قريباً.'}</p>{isAdmin && <button onClick={() => setDialog('add')} className="water-btn mt-5 min-h-11 rounded-xl px-6 text-sm font-bold text-white">إضافة المتسابقين</button>}</div>
-      : tab === 'day' ? <section className="glass-card rounded-3xl p-4 sm:p-6">
+    {tab === 'day' ? <section className="glass-card rounded-3xl p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <button type="button" aria-label="اليوم السابق" disabled={day <= competition.start_date} onClick={() => setDay(addDays(day, -1))} className="water-btn-outline grid h-11 w-11 place-items-center rounded-xl text-lg disabled:opacity-30">→</button>
-            <label className="text-center"><span className="block text-xs text-deep-500">{day === today ? 'اليوم' : getArabicDay(day)}</span><input type="date" value={day} min={competition.start_date} max={latestAllowed} onChange={e => e.target.value && setDay(clampDay(e.target.value, competition.start_date, latestAllowed))} className="surface-field mt-1 min-h-10 rounded-xl px-2 text-sm font-bold" aria-label="تاريخ التسجيل" /></label>
-            <button type="button" aria-label="اليوم التالي" disabled={day >= latestAllowed} onClick={() => setDay(addDays(day, 1))} className="water-btn-outline grid h-11 w-11 place-items-center rounded-xl text-lg disabled:opacity-30">←</button>
+          <DayNavigation day={day} today={today} start={competition.start_date} end={latestAllowed} onChange={setDay} label="تاريخ التسجيل" />
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm font-bold text-deep-700" aria-live="polite">{arabicNumber(doneCount)} / {arabicNumber(participants.length)} أنجزوا</p>
+            <ExportButton disabled={day > lastRecordDay || pending.size > 0} onClick={() => openExport('daily', day, shortDate(day))} />
           </div>
-          <p className="text-sm font-bold text-deep-700" aria-live="polite">{arabicNumber(doneCount)} / {arabicNumber(participants.length)} أنجزوا</p>
         </div>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <input aria-label="ابحث عن متسابق" placeholder="ابحث بالاسم…" value={query} onChange={e => setQuery(e.target.value)} className="surface-field min-h-11 flex-1 rounded-xl px-3 text-sm" />
           {canRecord && <div className="flex gap-2"><button type="button" onClick={() => record(markable.filter(p => !done.has(entryKey(p.id, day))).map(p => p.id), day, true)} disabled={!markable.some(p => !done.has(entryKey(p.id, day)))} className="water-btn min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-bold text-white disabled:opacity-40">✓ تحديد الكل</button><button type="button" onClick={() => record(markable.filter(p => done.has(entryKey(p.id, day))).map(p => p.id), day, false)} disabled={!markable.some(p => done.has(entryKey(p.id, day)))} className="water-btn-outline min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-bold disabled:opacity-40">إلغاء الكل</button></div>}
         </div>
         {doneFilterGroup}
-        {!canRecord && <p className="mt-3 text-xs text-deep-500">{competition.status === 'draft' ? 'يبدأ التسجيل بعد إطلاق المسابقة.' : 'انتهت المسابقة؛ التسجيل مغلق.'}</p>}
+        {!canRecord && <p className="mt-3 text-xs text-deep-500">{competition.status === 'ended' ? 'انتهت المسابقة؛ التسجيل مغلق.' : competition.status === 'draft' ? 'يبدأ التسجيل بعد إطلاق المسابقة.' : `يبدأ التسجيل في ${shortDate(competition.start_date)}.`}</p>}
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">{visible.map(p => {
           const key = entryKey(p.id, day), checked = done.has(key), saving = pending.has(key), enabled = canRecord && p.can_record
           return <li key={p.id}><button type="button" aria-pressed={checked} disabled={!enabled || saving} onClick={() => record([p.id], day, !checked)} className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-right transition ${checked ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/40' : 'border-water-200 bg-white/50 hover:border-amber-300 dark:bg-slate-900/40'} ${!enabled ? 'cursor-default opacity-60' : ''}`}>
@@ -213,43 +211,94 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
         })}</ul>
         {visible.length === 0 && <p className="mt-4 py-6 text-center text-sm text-deep-500">{emptyMessage}</p>}
       </section>
-      : tab === 'grid' ? <GridView detail={detail} rows={visible} filterDay={doneFilter === 'all' ? null : day} emptyMessage={emptyMessage} toolbar={<>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <input aria-label="ابحث عن متسابق" placeholder="ابحث بالاسم…" value={query} onChange={e => setQuery(e.target.value)} className="surface-field min-h-11 flex-1 rounded-xl px-3 text-sm" />
-          <label className="flex items-center gap-2 text-sm font-bold text-deep-700">اليوم<input type="date" value={day} min={competition.start_date} max={latestAllowed} onChange={e => e.target.value && setDay(clampDay(e.target.value, competition.start_date, latestAllowed))} className="surface-field min-h-11 rounded-xl px-2 text-sm font-bold" aria-label="يوم التصفية" /></label>
-        </div>
-        {doneFilterGroup}
-      </>} done={done} pending={pending} canRecord={canRecord} today={today} onToggle={(id, date, value) => record([id], date, value)} />
-      : <>
-        <CompetitionPeriod scope={scope} week={weekly?.detail.competition.id === competition.id ? weekly.data?.week ?? null : null} onChange={setScope} />
-        {ranked ? <StandingsView standings={ranked} threshold={scope === 'overall' ? competition.completion_threshold : null} isAdmin={isAdmin && competition.status !== 'ended'} onRemove={(id, name) => setConfirm({ kind: 'remove', id, name })} onExport={() => openExport(exportDateForView)} />
-          : selectedWeek?.error ? <AsyncState message={selectedWeek.error} onRetry={() => { setWeekly(null); setWeekRetry(value => value + 1) }} />
-          : <p role="status" className="py-6 text-center text-sm text-deep-500">جارٍ تحميل ترتيب الأسبوع…</p>}
-      </>}
+      : <GridView entries={detail.entries} rows={visible} days={competitionDays(weekStart, weekEnd)}
+        firstRecordDay={competition.start_date} lastRecordDay={lastRecordDay}
+        filterDay={doneFilter === 'all' ? null : gridDay} emptyMessage={emptyMessage} toolbar={<>
+          <WeekNavigation start={weekStart} end={weekEnd} weeksAgo={weeksAgo} maxWeekPage={maxWeekPage} onChange={setWeekPage} />
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <input aria-label="ابحث عن متسابق" placeholder="ابحث بالاسم…" value={query} onChange={event => setQuery(event.target.value)} className="surface-field min-h-11 w-full flex-1 rounded-xl px-3 text-sm sm:w-auto" />
+            <label className="flex items-center gap-2 text-sm font-bold text-deep-700">يوم التصفية
+              <input type="date" value={gridDay} min={firstWeekDay} max={lastWeekDay} disabled={!hasWeekDays}
+                onChange={event => event.target.value && setGridDay(clampDay(event.target.value, firstWeekDay, lastWeekDay))}
+                className="surface-field min-h-11 rounded-xl px-2 text-sm font-bold" />
+            </label>
+            <ExportButton disabled={!hasWeekDays || pending.size > 0} onClick={() => openExport('weekly', lastWeekDay, weekLabel(weekStart, weekEnd))} />
+          </div>
+          {doneFilterGroup}
+        </>} done={done} pending={pending} canRecord={canRecord} today={today}
+        onToggle={(id, date, value) => record([id], date, value)}
+        onRemove={isAdmin && competition.status !== 'ended' ? (id, name) => setConfirm({ kind: 'remove', id, name }) : undefined} />}
 
     {dialog === 'settings' && <CompetitionFormDialog competition={competition} onClose={() => setDialog(null)} onSaved={async () => { setDialog(null); await load(true); flash('تم حفظ الإعدادات') }} />}
-    {dialog === 'export' && <StandingsExportDialog competition={competition} initialDay={exportDay} latestDay={latestExportDay} onClose={() => setDialog(null)} />}
+    {dialog === 'export' && exportSelection && <StandingsExportDialog competition={competition} {...exportSelection} onClose={() => setDialog(null)} />}
     {dialog === 'add' && <AddCompetitorsDialog competitionId={competition.id} existingStudentIds={new Set(participants.flatMap(p => p.student_id === null ? [] : [p.student_id]))} onClose={() => setDialog(null)} onSaved={async message => { await load(true); flash(message) }} />}
     <ConfirmDialog open={confirm?.kind === 'end'} title="إنهاء المسابقة؟" message="ستُجمَّد النتائج ويُغلق التسجيل، وتتحول اللوحة العامة إلى النتائج النهائية. يمكنك إعادة فتحها لاحقاً." confirmLabel="إنهاء المسابقة" onConfirm={() => changeStatus('ended')} onClose={() => setConfirm(null)} />
     <ConfirmDialog open={confirm?.kind === 'remove'} busy={busy} title="إزالة المتسابق؟" message={confirm?.kind === 'remove' ? `ستُحذف كل أيام ${confirm.name} المسجلة في هذه المسابقة نهائياً.` : ''} confirmLabel="إزالة" onConfirm={() => confirm?.kind === 'remove' && removeParticipant(confirm.id)} onClose={() => setConfirm(null)} />
   </div>
 }
 
-function GridView({ detail, rows, filterDay, emptyMessage, toolbar, done, pending, canRecord, today, onToggle }: { detail: CompetitionDetail; rows: CompetitionDetail['participants']; filterDay: string | null; emptyMessage: string; toolbar: ReactNode; done: Set<string>; pending: Set<string>; canRecord: boolean; today: string; onToggle: (participantId: number, date: string, value: boolean) => void }) {
-  const { competition, standings } = detail
-  const days = elapsedDays(competition.start_date, competition.end_date, addDays(today, 1))
-  const points = new Map(standings.map(row => [row.participant_id, row.points]))
-  if (!days.length) return <div className="glass-card rounded-3xl p-10 text-center text-sm text-deep-500">لم تبدأ المسابقة بعد. يبدأ الجدول في {shortDate(competition.start_date)}.</div>
+function DayNavigation({ day, today, start, end, label, onChange }: {
+  day: string; today: string; start: string; end: string; label: string; onChange: (day: string) => void
+}) {
+  return <div className="flex items-center gap-2">
+    <button type="button" aria-label="اليوم السابق" disabled={day <= start} onClick={() => onChange(addDays(day, -1))} className="water-btn-outline grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg disabled:opacity-30">→</button>
+    <label className="min-w-0 text-center">
+      <span className="block text-xs text-deep-500">{day === today ? 'اليوم' : getArabicDay(day)}</span>
+      <input type="date" value={day} min={start} max={end} onChange={event => {
+        if (event.target.value) onChange(clampDay(event.target.value, start, end))
+      }} className="surface-field mt-1 min-h-10 rounded-xl px-2 text-sm font-bold" aria-label={label} />
+    </label>
+    <button type="button" aria-label="اليوم التالي" disabled={day >= end} onClick={() => onChange(addDays(day, 1))} className="water-btn-outline grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg disabled:opacity-30">←</button>
+  </div>
+}
+
+function weekLabel(start: string, end: string) {
+  return `${shortDate(start)} – ${shortDate(end)}`
+}
+
+function WeekNavigation({ start, end, weeksAgo, maxWeekPage, onChange }: {
+  start: string; end: string; weeksAgo: number; maxWeekPage: number; onChange: (page: number) => void
+}) {
+  const label = weeksAgo === 0 ? 'الأسبوع الحالي' : weeksAgo === 1 ? 'قبل أسبوع'
+    : weeksAgo === 2 ? 'قبل أسبوعين' : `قبل ${arabicNumber(weeksAgo)} ${weeksAgo <= 10 ? 'أسابيع' : 'أسبوعًا'}`
+  return <div className="flex items-center justify-between gap-3">
+    <button type="button" disabled={weeksAgo >= maxWeekPage} onClick={() => onChange(weeksAgo + 1)} className="water-btn-outline min-h-11 whitespace-nowrap rounded-xl px-3 text-sm font-medium disabled:opacity-40">أسبوع أقدم</button>
+    <div className="min-w-0 text-center" aria-live="polite">
+      <div className="text-sm font-semibold text-deep-800">{label}</div>
+      <div className="mt-0.5 text-xs text-deep-500">{weekLabel(start, end)}</div>
+    </div>
+    <button type="button" disabled={weeksAgo === 0} onClick={() => onChange(weeksAgo - 1)} className="water-btn-outline min-h-11 whitespace-nowrap rounded-xl px-3 text-sm font-medium disabled:opacity-40">أسبوع أحدث</button>
+  </div>
+}
+
+function ExportButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return <button type="button" onClick={onClick} disabled={disabled} className="water-btn-outline min-h-11 rounded-xl px-4 text-sm font-bold disabled:opacity-40">تصدير صورة</button>
+}
+
+function GridView({ entries, rows, days, firstRecordDay, lastRecordDay, filterDay, emptyMessage, toolbar,
+  done, pending, canRecord, today, onToggle, onRemove }: {
+  entries: CompetitionDetail['entries']; rows: CompetitionDetail['participants']; days: string[];
+  firstRecordDay: string; lastRecordDay: string; filterDay: string | null; emptyMessage: string;
+  toolbar: ReactNode; done: Set<string>; pending: Set<string>; canRecord: boolean; today: string;
+  onToggle: (participantId: number, date: string, value: boolean) => void;
+  onRemove?: (participantId: number, name: string) => void
+}) {
+  const weekDays = new Set(days)
+  const points = new Map<number, number>()
+  entries.forEach(entry => {
+    if (weekDays.has(entry.date)) points.set(entry.participant_id, (points.get(entry.participant_id) ?? 0) + entry.points)
+  })
   return <section className="glass-card rounded-3xl p-3 sm:p-5">
     <div className="mb-4">{toolbar}</div>
     {rows.length === 0 ? <p className="py-6 text-center text-sm text-deep-500">{emptyMessage}</p> : <ScrollableTable>
-      <table className="min-w-full border-separate border-spacing-0 text-sm" aria-label="جدول أيام المسابقة">
-        <thead><tr><th scope="col" className="sticky right-0 z-10 bg-white/95 px-3 py-2 text-right text-xs font-bold text-deep-600 dark:bg-slate-900/95">المتسابق</th><th scope="col" className="px-2 py-2 text-xs font-bold text-deep-600">النقاط</th>{days.map(d => <th key={d} scope="col" className={`whitespace-nowrap px-1 py-2 text-xs font-semibold ${d === filterDay ? 'rounded-t-xl bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : d === today ? 'text-amber-600' : 'text-deep-500'}`}>{shortDate(d)}</th>)}</tr></thead>
+      <table className="min-w-full border-separate border-spacing-0 text-sm" aria-label="جدول المسابقة الأسبوعي">
+        <thead><tr><th scope="col" className="sticky right-0 z-10 bg-white/95 px-3 py-2 text-right text-xs font-bold text-deep-600 dark:bg-slate-900/95">المتسابق</th><th scope="col" className="px-2 py-2 text-xs font-bold text-deep-600">النقاط</th>{days.map(d => <th key={d} scope="col" className={`whitespace-nowrap px-1 py-2 text-xs font-semibold ${d === filterDay ? 'rounded-t-xl bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : d === today ? 'text-amber-600' : 'text-deep-500'}`}><span className="block">{getArabicDay(d)}</span>{shortDate(d)}</th>)}{onRemove && <th scope="col" aria-label="إجراءات" />}</tr></thead>
         <tbody>{rows.map(p => <tr key={p.id} className="border-t border-water-100">
           <th scope="row" className="sticky right-0 z-10 max-w-[10rem] truncate bg-white/95 px-3 py-1.5 text-right font-bold text-deep-800 dark:bg-slate-900/95">{p.name}</th>
           <td className="px-2 text-center font-bold text-deep-700">{arabicNumber(points.get(p.id) ?? 0)}</td>
-          {days.map(d => { const key = entryKey(p.id, d), checked = done.has(key), enabled = canRecord && p.can_record && !pending.has(key)
+          {days.map(d => { const key = entryKey(p.id, d), checked = done.has(key), enabled = canRecord && p.can_record && d >= firstRecordDay && d <= lastRecordDay && !pending.has(key)
             return <td key={d} className={`p-0.5 text-center ${d === filterDay ? 'bg-amber-50 dark:bg-amber-950/30' : ''}`}><button type="button" aria-label={`${p.name} — ${d}: ${checked ? 'أنجز' : 'لم يُسجل'}`} aria-pressed={checked} disabled={!enabled} onClick={() => onToggle(p.id, d, !checked)} className={`h-9 w-9 rounded-xl text-sm font-bold transition ${checked ? 'bg-emerald-500 text-white' : 'bg-water-50 text-transparent hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700'} ${!enabled ? 'cursor-default' : ''}`}>✓</button></td> })}
+          {onRemove && <td className="px-2"><button type="button" onClick={() => onRemove(p.id, p.name)} className="min-h-9 rounded-xl px-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40" aria-label={`إزالة ${p.name}`}>إزالة</button></td>}
         </tr>)}</tbody>
       </table>
     </ScrollableTable>}
@@ -267,26 +316,4 @@ export function Podium({ rows, showPhotos = false }: { rows: { name: string; poi
     <span className={`text-xs font-bold ${TROPHY_META[row.trophy].text}`}>{arabicNumber(row.points)} نقطة</span>
     <span className={`mt-2 grid w-full place-items-center rounded-t-2xl ${heights[row.trophy]} ${row.trophy === 'gold' ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950' : row.trophy === 'silver' ? 'bg-gradient-to-b from-slate-200 to-slate-400 text-slate-800' : 'bg-gradient-to-b from-orange-300 to-orange-500 text-orange-950'} text-2xl font-black`}>{arabicNumber(row.rank)}</span>
   </li>)}</ol>
-}
-
-function StandingsView({ standings, threshold, isAdmin, onRemove, onExport }: { standings: CompetitionStanding[]; threshold: number | null; isAdmin: boolean; onRemove: (id: number, name: string) => void; onExport: () => void }) {
-  const anyPoints = standings.some(row => row.points > 0)
-  return <section className="glass-card space-y-6 rounded-3xl p-4 sm:p-6">
-    <div className="flex justify-end"><button type="button" onClick={onExport} className="water-btn-outline min-h-11 rounded-xl px-4 text-sm font-bold">🖼️ تصدير صورة</button></div>
-    {anyPoints ? <Podium rows={standings} /> : <p className="py-6 text-center text-sm text-deep-500">لم تُسجل أي نقاط بعد. ستظهر منصة التتويج مع أول تسجيل.</p>}
-    <ScrollableTable>
-      <table className="min-w-full text-sm" aria-label="ترتيب المتسابقين">
-        <thead><tr className="text-xs text-deep-500"><th scope="col" className="px-2 py-2 text-right">المركز</th><th scope="col" className="px-2 py-2 text-right">المتسابق</th><th scope="col" className="px-2 py-2">النقاط</th><th scope="col" className="px-2 py-2">الأيام</th><th scope="col" className="px-2 py-2">أطول سلسلة</th>{threshold && <th scope="col" className="px-2 py-2">الإتمام</th>}{isAdmin && <th scope="col" className="px-2 py-2"><span className="sr-only">إجراءات</span></th>}</tr></thead>
-        <tbody>{standings.map(row => <tr key={row.participant_id} className="border-t border-water-100">
-          <td className="px-2 py-2"><span className="flex items-center gap-1.5 font-bold text-deep-700">{row.trophy ? <TrophyCup trophy={row.trophy} labelled className="h-6 w-6" /> : <span className="inline-block w-6" />}{arabicNumber(row.rank)}</span></td>
-          <th scope="row" className="px-2 py-2 text-right font-bold text-deep-900">{row.name}{row.student_id === null && <span className="mr-2 text-xs font-normal text-deep-500">(طالب محذوف)</span>}</th>
-          <td className="px-2 py-2 text-center font-extrabold text-deep-900">{arabicNumber(row.points)}</td>
-          <td className="px-2 py-2 text-center text-deep-600">{arabicNumber(row.days)}</td>
-          <td className="px-2 py-2 text-center text-deep-600">{arabicNumber(row.best_streak)}</td>
-          {threshold && <td className="px-2 py-2 text-center">{row.completed ? <span title="أتم المسابقة">⭐</span> : <span className="text-xs text-deep-400">{arabicNumber(Math.max(0, threshold - row.points))} متبقية</span>}</td>}
-          {isAdmin && <td className="px-2 py-2 text-left"><button type="button" onClick={() => onRemove(row.participant_id, row.name)} className="min-h-9 rounded-xl px-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40" aria-label={`إزالة ${row.name}`}>إزالة</button></td>}
-        </tr>)}</tbody>
-      </table>
-    </ScrollableTable>
-  </section>
 }

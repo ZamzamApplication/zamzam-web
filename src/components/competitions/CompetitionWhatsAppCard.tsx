@@ -8,7 +8,7 @@ import type { WhatsAppGroup } from '@/lib/types'
 const browserTimezone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo' } catch { return 'Africa/Cairo' } }
 
 /** Admin settings for posting the standings image to a WhatsApp group every day. */
-export default function CompetitionWhatsAppCard({ competition, onChanged, onExport }: { competition: Competition; onChanged: (message: string) => Promise<void>; onExport: () => void }) {
+export default function CompetitionWhatsAppCard({ competition, onChanged }: { competition: Competition; onChanged: (message: string) => Promise<void> }) {
   const [groups, setGroups] = useState<WhatsAppGroup[] | null>(null)
   const [groupsError, setGroupsError] = useState('')
   const [groupId, setGroupId] = useState(competition.whatsapp_group_id ?? '')
@@ -34,7 +34,7 @@ export default function CompetitionWhatsAppCard({ competition, onChanged, onExpo
     try {
       if (dirty) await api.setCompetitionWhatsApp(competition.id, groupId, enabled ? time : null, browserTimezone(), competition.whatsapp_caption ?? null)
       await api.sendCompetitionWhatsApp(competition.id)
-      await onChanged('تم إرسال صورة الترتيب الأسبوعي ونص حضور اليوم إلى المجموعة')
+      await onChanged('تم إرسال صورة الترتيب الأسبوعي إلى المجموعة')
     } catch (err: any) { setError(err.message || 'تعذر الإرسال') } finally { setBusy(null) }
   }
   const groupName = groups?.find(g => g.id === competition.whatsapp_group_id)?.name
@@ -42,12 +42,8 @@ export default function CompetitionWhatsAppCard({ competition, onChanged, onExpo
   return <section className="glass-card rounded-3xl p-5 sm:p-6" aria-labelledby="whatsapp-daily-title">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 id="whatsapp-daily-title" className="font-bold text-deep-900">صورة الترتيب اليومية على واتساب</h2>
-        <p className="mt-1 text-xs leading-5 text-deep-500">تُرسل صورة المراكز الثلاثة الأولى للأسبوع، مرفقةً بنص يتضمن تاريخ اليوم وأسماء من سجلوا الفجر.</p></div>
+        <p className="mt-1 text-xs leading-5 text-deep-500">تُرسل صورة المراكز الثلاثة الأولى للأسبوع.</p></div>
       <span className={`rounded-xl px-3 py-1 text-xs font-bold ${enabled ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{enabled ? 'مفعّل' : 'متوقف'}</span>
-    </div>
-    <div className="mt-4 rounded-2xl border border-water-200 p-4">
-      <p className="text-sm text-deep-600">يمكنك إنشاء صورة الترتيب ونسخها أو تنزيلها لإرسالها بنفسك، دون إعداد واتساب.</p>
-      <button type="button" onClick={onExport} className="water-btn-outline mt-3 min-h-11 rounded-xl px-4 text-sm font-bold">إنشاء صورة ونسخها</button>
     </div>
     {groupsError ? <p className="mt-4 rounded-xl bg-amber-50/70 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{groupsError}. تأكد من ضبط تكامل WhatSend في الإعدادات.</p>
       : <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
