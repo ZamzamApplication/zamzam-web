@@ -76,7 +76,6 @@ export default function EditStudentModal({ student, onClose, onUpdated, initialT
   const [tab, setTab] = useState<EditStudentTab>(initialTab)
   const [name, setName] = useState(student.name)
   const [phone, setPhone] = useState(student.phone || '')
-  const [studentId, setStudentId] = useState(student.student_id || '')
   const [birthday, setBirthday] = useState(student.birthday || '')
   const [registrationDate, setRegistrationDate] = useState(student.registration_date || '')
   const [profilePic, setProfilePic] = useState(initialPic)
@@ -109,8 +108,8 @@ export default function EditStudentModal({ student, onClose, onUpdated, initialT
   const formRef = useRef<HTMLFormElement>(null)
 
   const snapshot = useMemo(() => JSON.stringify({
-    name, phone, studentId, birthday, registrationDate, profilePic, status, parentPhones, excusedWeekdays, categoryIds, customFieldValues, quranProgressEnabled,
-  }), [name, phone, studentId, birthday, registrationDate, profilePic, status, parentPhones, excusedWeekdays, categoryIds, customFieldValues, quranProgressEnabled])
+    name, phone, birthday, registrationDate, profilePic, status, parentPhones, excusedWeekdays, categoryIds, customFieldValues, quranProgressEnabled,
+  }), [name, phone, birthday, registrationDate, profilePic, status, parentPhones, excusedWeekdays, categoryIds, customFieldValues, quranProgressEnabled])
   const [initialSnapshot, setInitialSnapshot] = useState(snapshot)
   const weekdaysLoaded = useRef(Boolean(student.excused_weekdays))
   const dirty = snapshot !== initialSnapshot
@@ -298,7 +297,7 @@ export default function EditStudentModal({ student, onClose, onUpdated, initialT
     try {
       const pictureChanged = profilePic !== initialPic
       await Promise.all([
-        api.updateStudent(student.id, name.trim(), phone || undefined, birthday || undefined, studentId || undefined, pictureChanged ? profilePic : undefined, status, parentPhones, registrationDate || undefined, categoryIds, customFieldValues, quranProgressEnabled),
+        api.updateStudent(student.id, name.trim(), phone || undefined, birthday || undefined, pictureChanged ? profilePic : undefined, status, parentPhones, registrationDate || undefined, categoryIds, customFieldValues, quranProgressEnabled),
         api.updateExcusedWeekdays(student.id, excusedWeekdays),
       ])
       toast('تم حفظ بيانات الطالب', { tone: 'success' })
@@ -399,8 +398,8 @@ export default function EditStudentModal({ student, onClose, onUpdated, initialT
               <input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" dir="ltr" autoComplete="off" placeholder="01xxxxxxxxx" className={`${FIELD} mt-1.5 text-left font-normal`} />
             </label>
             <label className={LABEL}>
-              رقم الطالب <span className="font-normal text-deep-400">(اختياري)</span>
-              <input value={studentId} onChange={(e) => setStudentId(e.target.value)} className={`${FIELD} mt-1.5 font-normal`} />
+              معرف الطالب
+              <div className={`${FIELD} mt-1.5 bg-water-50 font-normal text-deep-600 dark:bg-slate-800/60 dark:text-slate-300`} dir="ltr">#{student.id}</div>
             </label>
             <label className={LABEL}>
               تاريخ الميلاد

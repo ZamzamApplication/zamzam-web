@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { matchesTripSearch, normalizeTripSearch, parseTripMoney, tripPaymentStatus, tripHeadcount, type TripCheck } from './trips'
 
-const person = { name: 'أَحْمَد إبراهيم علي', phone: '010 1234 5678', student_code: 'S-123', sheikh_name: 'الشيخ يحيى' }
+const person = { name: 'أَحْمَد إبراهيم علي', phone: '010 1234 5678', sheikh_name: 'الشيخ يحيى' }
 
 describe('trip participant search', () => {
   it('matches Arabic names without diacritics, hamza differences, or word order', () => {
@@ -10,7 +10,6 @@ describe('trip participant search', () => {
     expect(matchesTripSearch(person, 'أحمد سعيد')).toBe(false)
   })
   it('finds students by code and phone including Arabic numerals', () => {
-    expect(matchesTripSearch(person, 's-١٢٣')).toBe(true)
     expect(matchesTripSearch(person, '٠١٠١٢٣٤٥٦٧٨')).toBe(true)
     expect(matchesTripSearch(person, '')).toBe(true)
     expect(normalizeTripSearch('۱۲۳')).toBe('123')

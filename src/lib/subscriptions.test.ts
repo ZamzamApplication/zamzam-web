@@ -7,7 +7,6 @@ const record = (id: number, fee_minor: number, is_paid = false): SubscriptionMon
   id,
   student_id: id,
   student_name: `طالب ${id}`,
-  student_code: null,
   sheikh_id: null,
   sheikh_name: null,
   period_start: '2026-08-01',

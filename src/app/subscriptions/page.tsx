@@ -442,7 +442,7 @@ export default function SubscriptionsPage() {
         return /^[=+\-@]/.test(text) ? `'${text}` : text
       }
       sheet.columns = [
-        { header: 'الطالب', key: 'student', width: 28 }, { header: 'رقم الطالب', key: 'code', width: 16 },
+        { header: 'الطالب', key: 'student', width: 28 }, { header: 'معرف الطالب', key: 'code', width: 16 },
         { header: 'الشيخ', key: 'sheikh', width: 24 }, { header: 'بداية الفترة', key: 'start', width: 16 },
         { header: 'نهاية الفترة', key: 'end', width: 16 }, { header: `المبلغ (${currency})`, key: 'amount', width: 16 },
         { header: 'الحالة', key: 'status', width: 14 }, { header: 'تاريخ الدفع', key: 'date', width: 16 },
@@ -450,7 +450,7 @@ export default function SubscriptionsPage() {
         { header: 'ملاحظة', key: 'note', width: 28 },
       ]
       rows.forEach(record => sheet.addRow({
-        student: safeText(record.student_name), code: safeText(record.student_code), sheikh: safeText(record.sheikh_name),
+        student: safeText(record.student_name), code: record.student_id ?? '', sheikh: safeText(record.sheikh_name),
         start: record.period_start, end: record.period_end, amount: record.fee_minor / 100,
         status: record.fee_minor === 0 ? 'معفى' : record.is_paid ? 'مدفوع' : 'غير مدفوع', date: record.payment_date || '',
         method: paymentMethodLabel(record.payment_method), receipt: safeText(record.receipt_number), note: safeText(record.payment_note),
@@ -614,7 +614,7 @@ export default function SubscriptionsPage() {
       {listLoading ? <div className="page-loading my-12" aria-label="جاري تحميل السجلات" /> : records.length === 0 ? <div className="p-12 text-center text-deep-500">لا توجد اشتراكات مطابقة لهذه الفلاتر.</div> : <div className="divide-y divide-water-200/60">
         {records.map(record => <article key={record.id} className="grid gap-3 p-4 hover:bg-water-50/40 md:grid-cols-[auto_1.4fr_1fr_1fr_auto] md:items-center">
           {!isAuditor && <input type="checkbox" aria-label={`تحديد ${record.student_name}`} disabled={record.is_paid || record.fee_minor === 0} checked={selected.has(record.id)} onChange={() => setSelected(previous => { const next = new Set(previous); next.has(record.id) ? next.delete(record.id) : next.add(record.id); return next })} className="h-4 w-4" />}
-          <div><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-deep-900">{record.student_name}</h2><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${record.fee_minor === 0 ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' : record.is_paid ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'}`}>{record.fee_minor === 0 ? 'معفى' : record.is_paid ? 'مدفوع' : 'غير مدفوع'}</span></div><p className="mt-1 text-xs text-deep-500">{record.student_code ? `رقم ${record.student_code} · ` : ''}{record.sheikh_name || 'دون شيخ'}{record.student_id === null ? ' · طالب محذوف' : ''}</p></div>
+          <div><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-deep-900">{record.student_name}</h2><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${record.fee_minor === 0 ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' : record.is_paid ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'}`}>{record.fee_minor === 0 ? 'معفى' : record.is_paid ? 'مدفوع' : 'غير مدفوع'}</span></div><p className="mt-1 text-xs text-deep-500">{record.student_id !== null ? `معرف ${record.student_id} · ` : ''}{record.sheikh_name || 'دون شيخ'}{record.student_id === null ? ' · طالب محذوف' : ''}</p></div>
           <div><p className="text-xs text-deep-500">الرسوم</p><p className="font-bold text-deep-900">{formatSubscriptionMoney(record.fee_minor, currency)}</p></div>
           <div className="text-sm"><p className="text-xs text-deep-500">{record.is_paid ? 'بيانات الدفع' : 'الفترة'}</p><p className="text-deep-700">{record.is_paid ? `${record.payment_date} · ${paymentMethodLabel(record.payment_method)}` : `${record.period_start} — ${record.period_end}`}</p></div>
           <div className="flex flex-wrap gap-2 md:justify-end">

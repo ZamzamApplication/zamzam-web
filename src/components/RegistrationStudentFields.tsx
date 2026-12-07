@@ -78,7 +78,7 @@ export default function RegistrationStudentFields({ fields, requiredFields = [],
                   : <><option value="true">نعم</option><option value="false">لا</option></>}
               </select>
             ) : (
-              <input className={inputClass} type={field.type} required={required} autoComplete={field.id === 'phone' ? 'tel' : undefined} dir={field.id === 'phone' ? 'ltr' : undefined} maxLength={field.id === 'phone' ? 20 : field.id === 'student_id' ? 50 : undefined} value={current == null ? '' : String(current)} onChange={e => update(field.id, e.target.value)} />
+              <input className={inputClass} type={field.type} required={required} autoComplete={field.id === 'phone' ? 'tel' : undefined} dir={field.id === 'phone' ? 'ltr' : undefined} maxLength={field.id === 'phone' ? 20 : undefined} value={current == null ? '' : String(current)} onChange={e => update(field.id, e.target.value)} />
             )}
           </label>
         )

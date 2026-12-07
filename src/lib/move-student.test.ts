@@ -4,8 +4,8 @@ import { filterDestinationSheikhs, filterMoveStudents, type MoveStudentCandidate
 import type { SheikhInfo } from './types'
 
 const students: MoveStudentCandidate[] = [
-  { id: 1, name: 'أحمد علي', phone: '0101234', student_id: 'A-12', status: 'مقيد', warnings: [], sheikh: { id: 10, name: 'الشيخ محمود' } },
-  { id: 2, name: 'يوسف حسن', phone: '0119999', status: 'مقيد', warnings: [], sheikh: { id: 20, name: 'الشيخ عمر' } },
+  { id: 1, name: 'أحمد علي', phone: '0105555', status: 'مقيد', warnings: [], sheikh: { id: 10, name: 'الشيخ محمود' } },
+  { id: 2, name: 'يوسف حسن', phone: '0118888', status: 'مقيد', warnings: [], sheikh: { id: 20, name: 'الشيخ عمر' } },
 ]
 
 const sheikhs: SheikhInfo[] = [
@@ -15,10 +15,10 @@ const sheikhs: SheikhInfo[] = [
 ]
 
 describe('move-student selectors', () => {
-  it('searches students by name, custom ID, phone, and current Sheikh', () => {
+  it('searches students by name, ID, phone, and current Sheikh', () => {
     expect(filterMoveStudents(students, 'أحمد').map((student) => student.id)).toEqual([1])
-    expect(filterMoveStudents(students, 'A-12').map((student) => student.id)).toEqual([1])
-    expect(filterMoveStudents(students, '0119999').map((student) => student.id)).toEqual([2])
+    expect(filterMoveStudents(students, '2').map((student) => student.id)).toEqual([2])
+    expect(filterMoveStudents(students, '0118888').map((student) => student.id)).toEqual([2])
     expect(filterMoveStudents(students, 'محمود').map((student) => student.id)).toEqual([1])
   })
 

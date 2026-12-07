@@ -363,7 +363,6 @@ function EditSheikhModal({ sheikh, circles: _circles, onClose, onUpdated }: { sh
 function AddStudentModal({ sheikhId, sheikhName, onClose, onCreated }: { sheikhId: number; sheikhName: string; onClose: () => void; onCreated: () => void }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
-  const [studentId, setStudentId] = useState('')
   const [birthday, setBirthday] = useState('')
   const [registrationDate, setRegistrationDate] = useState(new Date().toISOString().split('T')[0])
   const [profilePicFile, setProfilePicFile] = useState<File | null>(null)
@@ -405,7 +404,7 @@ function AddStudentModal({ sheikhId, sheikhName, onClose, onCreated }: { sheikhI
     setError('')
     try {
       const filteredPhones = parentPhones.filter((p) => p.phone_number)
-      const result = await api.createStudent(name, sheikhId, phone || undefined, birthday || undefined, studentId || undefined, status, filteredPhones.length ? filteredPhones : undefined, registrationDate || undefined, categoryIds, customFieldValues, quranProgressEnabled)
+      const result = await api.createStudent(name, sheikhId, phone || undefined, birthday || undefined, status, filteredPhones.length ? filteredPhones : undefined, registrationDate || undefined, categoryIds, customFieldValues, quranProgressEnabled)
       if (profilePicFile) {
         await api.uploadStudentPic(result.id, profilePicFile)
       }
@@ -423,7 +422,6 @@ function AddStudentModal({ sheikhId, sheikhName, onClose, onCreated }: { sheikhI
       <form onSubmit={handleSubmit} className="space-y-4">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="الاسم" required className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400" />
         <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="رقم هاتف الطالب (اختياري)" className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400" />
-        <input value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="رقم الطالب (اختياري)" className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400" />
         <div>
           <label className="block text-sm text-deep-600 mb-1">تاريخ الميلاد</label>
           <input value={birthday} onChange={(e) => setBirthday(e.target.value)} type="date" className="w-full px-4 py-2.5 bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-water-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-400" />
@@ -802,7 +800,6 @@ function DeleteSheikhModal({ sheikh, onClose, onDeleted }: {
   const visibleStudents = (preview?.students || []).filter(student => (
     !normalizedQuery
     || student.name.toLocaleLowerCase('ar').includes(normalizedQuery)
-    || student.student_id?.toLocaleLowerCase('ar').includes(normalizedQuery)
     || student.phone?.toLocaleLowerCase('ar').includes(normalizedQuery)
   ))
   const resolutionValues = preview?.students.map(student => resolutions[student.id]) || []
@@ -872,7 +869,7 @@ function DeleteSheikhModal({ sheikh, onClose, onDeleted }: {
               {visibleStudents.map(student => {
                 const choice = resolutions[student.id] || { action: '', sheikhId: '' }
                 return <div key={student.id} className="grid gap-3 rounded-xl border border-water-200 p-3 md:grid-cols-[minmax(0,1fr)_180px_220px] md:items-center">
-                  <div className="min-w-0"><p className="truncate font-semibold text-deep-900">{student.name}</p><p className="mt-0.5 text-xs text-deep-500">{student.student_id ? `#${student.student_id}` : `المعرف ${student.id}`} · {student.status}{student.phone ? ` · ${student.phone}` : ''}</p></div>
+                  <div className="min-w-0"><p className="truncate font-semibold text-deep-900">{student.name}</p><p className="mt-0.5 text-xs text-deep-500">معرف الطالب {student.id} · {student.status}{student.phone ? ` · ${student.phone}` : ''}</p></div>
                   <select aria-label={`قرار الطالب ${student.name}`} value={choice.action} onChange={event => updateResolution(student.id, { action: event.target.value as DraftResolution['action'], sheikhId: '' })} className="surface-field rounded-xl px-3 py-2 text-sm">
                     <option value="">اختر الإجراء</option>
                     <option value="reassign" disabled={preview.destination_sheikhs.length === 0}>نقل إلى شيخ آخر</option>
@@ -973,7 +970,7 @@ function MoveSheikhModal({ initialStudentId, sheikhs, onClose, onMoved, onStale 
             <div className="max-h-64 space-y-1 overflow-y-auto">
               {visibleStudents.map((student) => <button key={student.id} type="button" onClick={() => selectStudent(student.id)} className={`w-full rounded-xl border px-3 py-2 text-right text-sm transition ${selectedStudentId === student.id ? 'border-cyan-500 bg-water-100/70' : 'border-transparent hover:bg-water-50/60'}`}>
                 <span className="block font-semibold text-deep-800">{student.name}</span>
-                <span className="block text-xs text-deep-500">{student.student_id ? `#${student.student_id}` : `#${student.id}`} · {student.sheikh?.name}</span>
+                <span className="block text-xs text-deep-500">#{student.id} · {student.sheikh?.name}</span>
               </button>)}
               {visibleStudents.length === 0 && <p className="py-6 text-center text-sm text-deep-400">لا توجد نتائج</p>}
             </div>
@@ -982,7 +979,7 @@ function MoveSheikhModal({ initialStudentId, sheikhs, onClose, onMoved, onStale 
           <section className="rounded-2xl border border-water-200 bg-water-50/40 p-4" aria-labelledby="current-sheikh-heading">
             <h3 id="current-sheikh-heading" className="text-sm font-bold text-deep-800">2. الطالب والشيخ الحالي</h3>
             {selectedStudent && currentSheikh ? <div className="mt-4 space-y-3">
-              <div><p className="text-xs text-deep-500">الطالب</p><p className="font-bold text-deep-900">{selectedStudent.name}</p><p className="text-xs text-deep-500">{selectedStudent.student_id ? `#${selectedStudent.student_id}` : `#${selectedStudent.id}`}</p></div>
+              <div><p className="text-xs text-deep-500">الطالب</p><p className="font-bold text-deep-900">{selectedStudent.name}</p><p className="text-xs text-deep-500">معرف الطالب #{selectedStudent.id}</p></div>
               <div className="rounded-xl border border-water-200 bg-white/50 p-3 dark:bg-slate-800/50"><p className="text-xs text-deep-500">الشيخ الحالي</p><p className="font-bold text-blue-700 dark:text-blue-300">{currentSheikh.name}</p></div>
             </div> : <p className="mt-4 text-sm text-deep-500">اختر طالباً لعرض الشيخ الحالي.</p>}
           </section>
@@ -1098,7 +1095,7 @@ function ViewStudentModal({ student, sheikhName, onClose, onEdit, onDelete, onMo
             </div>
           )}
           <h2 className="text-xl font-bold text-deep-800">{student.name}</h2>
-          <span className="text-deep-500 text-sm">{student.student_id ? `#${student.student_id}` : `#${student.id}`}</span>
+          <span className="text-deep-500 text-sm">معرف الطالب: {student.id}</span>
         </div>
 
         <div className="space-y-3 text-sm">
@@ -1367,7 +1364,7 @@ function StudentStatusTabs({
                       </div>
                     )}
                     <button type="button" onClick={() => onViewStudent(s)} className="flex items-center gap-1 text-right hover:text-blue-700 hover:underline">
-                      <span className="text-deep-600 text-xs ml-1">{s.student_id ? `#${s.student_id}` : `#${s.id}`}</span>
+                      <span className="text-deep-600 text-xs ml-1">#{s.id}</span>
                       <span className="text-deep-800">{s.name}</span>
                     </button>
                   </div>
@@ -1733,7 +1730,6 @@ function ManageContent() {
       students: sheikh.students.filter(student => (
         !normalizedStudentSearch
         || student.name.toLocaleLowerCase('ar').includes(normalizedStudentSearch)
-        || student.student_id?.toLocaleLowerCase('ar').includes(normalizedStudentSearch)
         || student.phone?.toLocaleLowerCase('ar').includes(normalizedStudentSearch)
         || sheikh.name.toLocaleLowerCase('ar').includes(normalizedStudentSearch)
       )),

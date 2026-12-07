@@ -13,6 +13,12 @@ import { STUDENT_FORM_FIELDS, DEFAULT_STUDENT_FIELDS, approvalStudentData, stude
 import StudentCustomFieldsEditor from '@/components/StudentCustomFieldsEditor'
 import { confirmAction } from '@/lib/ui-feedback'
 
+const STUDENT_FIELD_IDS = new Set<string>(STUDENT_FORM_FIELDS.map(field => field.id))
+
+function normalizeStudentFields(values: readonly string[] | undefined): StudentFormField[] {
+  return (values ?? DEFAULT_STUDENT_FIELDS).filter((value): value is StudentFormField => STUDENT_FIELD_IDS.has(value))
+}
+
 export default function RegistrationManagement() {
   const approvalRef = useRef<HTMLElement>(null)
   const triggerRef = useRef<HTMLElement | null>(null)
@@ -273,8 +279,8 @@ export default function RegistrationManagement() {
                   setTitle(f.title)
                   setDescription(f.description)
                   setPublicIds(f.public_field_ids)
-                  setStudentFields(f.student_fields ?? DEFAULT_STUDENT_FIELDS)
-                  setRequiredStudentFields(f.required_student_fields ?? [])
+                  setStudentFields(normalizeStudentFields(f.student_fields))
+                  setRequiredStudentFields(normalizeStudentFields(f.required_student_fields))
                   setActive(f.is_active)
                 }}
               >

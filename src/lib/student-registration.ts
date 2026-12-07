@@ -44,7 +44,6 @@ export const REGISTRATION_API = '/student-registration'
 export const STUDENT_FORM_FIELDS = [
   { id: 'phone', label: 'رقم التواصل', type: 'tel' },
   { id: 'birthday', label: 'تاريخ الميلاد', type: 'date' },
-  { id: 'student_id', label: 'الرقم التعريفي', type: 'text' },
   { id: 'parent_phones', label: 'بيانات أولياء الأمور', type: 'parents' },
   { id: 'sheikh_id', label: 'الشيخ', type: 'select' },
   { id: 'category_ids', label: 'تصنيفات الطالب', type: 'categories' },
@@ -57,7 +56,6 @@ export const DEFAULT_STUDENT_FIELDS: StudentFormField[] = ['phone', 'birthday']
 export interface RegistrationStudentData {
   phone?: string | null
   birthday?: string | null
-  student_id?: string | null
   registration_date?: string | null
   sheikh_id?: number | null
   category_ids?: number[]
@@ -77,10 +75,8 @@ export function selectedStudentData(data: RegistrationStudentData, fields: Stude
 
 export function approvalStudentData(data: RegistrationStudentData) {
   return {
-    ...data,
     phone: data.phone || null,
     birthday: data.birthday || null,
-    student_id: data.student_id || null,
     registration_date: data.registration_date || null,
     sheikh_id: data.sheikh_id ?? null,
     status: data.status || 'مقيد',

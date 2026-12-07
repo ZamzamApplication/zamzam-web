@@ -238,7 +238,6 @@ export interface SheikhInfo {
 export interface SheikhDeletionStudent {
   id: number
   name: string
-  student_id?: string | null
   phone?: string | null
   status: string
 }
@@ -278,7 +277,6 @@ export interface SubscriptionMonthRecord {
   id: number
   student_id: number | null
   student_name: string
-  student_code: string | null
   student_phone?: string | null
   sheikh_id: number | null
   sheikh_name: string | null
@@ -424,7 +422,6 @@ export interface StudentInfo {
   id: number
   name: string
   phone?: string
-  student_id?: string
   birthday?: string
   profile_pic?: string | null
   status: string

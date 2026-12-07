@@ -108,7 +108,7 @@ function isTruthyFlag(value: string | undefined): boolean {
 export function buildStudentColumns(students: StudentInfo[], customFields: StudentCustomField[]): TableColumn[] {
   const columns: TableColumn[] = [
     { key: 'name', label: 'الاسم', type: 'text', value: s => s.name },
-    { key: 'student_id', label: 'الرقم', type: 'text', value: s => s.student_id || null },
+    { key: 'student_id', label: 'معرف الطالب', type: 'number', value: s => s.id },
     {
       key: 'sheikh', label: 'الشيخ', type: 'select',
       options: uniqueSorted(students.map(s => s.sheikh?.name)),

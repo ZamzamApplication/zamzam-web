@@ -804,14 +804,13 @@ export const api = {
     return request<StudentProfile>(`/students/${studentId}/profile`)
   },
 
-  createStudent(name: string, sheikhId: number, phone?: string, birthday?: string, customStudentId?: string, status?: string, parentPhones?: { phone_number: string; parent_type: string }[], registrationDate?: string, categoryIds?: number[], customFieldValues?: Record<string, string | boolean | number | null>, quranProgressEnabled?: boolean) {
+  createStudent(name: string, sheikhId: number, phone?: string, birthday?: string, status?: string, parentPhones?: { phone_number: string; parent_type: string }[], registrationDate?: string, categoryIds?: number[], customFieldValues?: Record<string, string | boolean | number | null>, quranProgressEnabled?: boolean) {
     return request('/students', {
       method: 'POST',
       body: JSON.stringify({
         name,
         sheikh_id: sheikhId,
         phone: phone || null,
-        student_id: customStudentId || null,
         birthday: birthday || null,
         status: status || 'مقيد',
         registration_date: registrationDate || null,
@@ -872,12 +871,11 @@ export const api = {
     })
   },
 
-  updateStudent(id: number, name?: string, phone?: string, birthday?: string, customStudentId?: string, profilePic?: string, status?: string, parentPhones?: { phone_number?: string; parent_type?: string }[], registrationDate?: string, categoryIds?: number[], customFieldValues?: Record<string, string | boolean | number | null>, quranProgressEnabled?: boolean) {
+  updateStudent(id: number, name?: string, phone?: string, birthday?: string, profilePic?: string, status?: string, parentPhones?: { phone_number?: string; parent_type?: string }[], registrationDate?: string, categoryIds?: number[], customFieldValues?: Record<string, string | boolean | number | null>, quranProgressEnabled?: boolean) {
     const body: Record<string, unknown> = {}
     if (name !== undefined) body.name = name
     if (phone !== undefined) body.phone = phone ?? null
     if (birthday !== undefined) body.birthday = birthday ?? null
-    if (customStudentId !== undefined) body.student_id = customStudentId ?? null
     if (profilePic !== undefined) body.profile_pic = profilePic ?? null
     if (status !== undefined) body.status = status
     if (registrationDate !== undefined) body.registration_date = registrationDate ?? null

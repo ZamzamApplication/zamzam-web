@@ -3,14 +3,14 @@ import { approvalStudentData, selectedStudentData, studentFieldSummary } from '.
 
 describe('registration student data', () => {
   it('submits only selected fields and preserves a required No answer', () => {
-    expect(selectedStudentData({ phone: '0123456', birthday: '', student_id: 'private', quran_progress_enabled: false }, ['phone', 'birthday', 'quran_progress_enabled']))
+    expect(selectedStudentData({ phone: '0123456', birthday: '', quran_progress_enabled: false }, ['phone', 'birthday', 'quran_progress_enabled']))
       .toEqual({ phone: '0123456', quran_progress_enabled: false })
     expect(selectedStudentData({ phone: 'old form value' }, [])).toEqual({})
   })
 
   it('sends explicit cleared values when reviewing previously submitted details', () => {
-    const reviewed = approvalStudentData({ phone: '', birthday: '', student_id: 'corrected', sheikh_id: undefined, category_ids: [], quran_progress_enabled: false })
-    expect(reviewed).toMatchObject({ phone: null, birthday: null, student_id: 'corrected', sheikh_id: null, category_ids: [], quran_progress_enabled: false })
+    const reviewed = approvalStudentData({ phone: '', birthday: '', sheikh_id: undefined, category_ids: [], quran_progress_enabled: false })
+    expect(reviewed).toMatchObject({ phone: null, birthday: null, sheikh_id: null, category_ids: [], quran_progress_enabled: false })
     expect(JSON.parse(JSON.stringify(reviewed)).sheikh_id).toBeNull()
   })
 

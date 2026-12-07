@@ -87,7 +87,7 @@ export function AddCompetitorsDialog({ competitionId, existingStudentIds, onClos
     return [...ids].filter(id => !existingStudentIds.has(id))
   }, [picked, students, existingStudentIds])
   const countBy = (match: (s: CompetitionStudent) => boolean) => students.filter(s => match(s) && !existingStudentIds.has(s.id)).length
-  const searchResults = students.filter(s => !existingStudentIds.has(s.id) && matchesTripSearch({ name: s.name, phone: '', student_code: '', sheikh_name: s.sheikh_name }, query))
+  const searchResults = students.filter(s => !existingStudentIds.has(s.id) && matchesTripSearch({ name: s.name, phone: '', sheikh_name: s.sheikh_name }, query))
   const save = async () => {
     setBusy(true); setError('')
     try {

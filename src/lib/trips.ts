@@ -15,7 +15,7 @@ export interface Trip {
 }
 
 export type TripInput = Pick<Trip, 'name' | 'date' | 'destination' | 'meeting_point' | 'departure_time' | 'fee_minor' | 'currency' | 'notes'>
-export interface TripStudent { id: number; name: string; phone: string; student_code: string; sheikh_name: string }
+export interface TripStudent { id: number; name: string; phone: string; sheikh_name: string }
 export interface TripParticipant extends Omit<TripStudent, 'id'> {
   id: number
   student_id: number | null
@@ -52,8 +52,8 @@ export function normalizeTripSearch(value: string): string {
     .replace(/[\s()+-]+/g, ' ').trim()
 }
 
-export function matchesTripSearch(person: Pick<TripStudent, 'name' | 'phone' | 'student_code' | 'sheikh_name'>, query: string): boolean {
-  const searchable = normalizeTripSearch([person.name, person.phone, person.phone.replace(/\D/g, ''), person.student_code, person.sheikh_name].join(' '))
+export function matchesTripSearch(person: Pick<TripStudent, 'name' | 'phone' | 'sheikh_name'>, query: string): boolean {
+  const searchable = normalizeTripSearch([person.name, person.phone, person.phone.replace(/\D/g, ''), person.sheikh_name].join(' '))
   return normalizeTripSearch(query).split(/\s+/).filter(Boolean).every(term => searchable.includes(term))
 }
 

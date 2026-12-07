@@ -135,7 +135,7 @@ export default function StudentProfilePage() {
             <div className="mt-2 flex flex-wrap justify-center gap-2 sm:justify-start">
               <span className={`rounded-full px-3 py-1 text-xs font-bold ${studentStatusClass(profile.status)}`}>{profile.status}</span>
               {profile.sheikh && <span className="rounded-full bg-water-50 px-3 py-1 text-xs text-deep-600 dark:bg-slate-800">{profile.sheikh.name}</span>}
-              {profile.student_id && <span className="rounded-full bg-water-50 px-3 py-1 text-xs text-deep-600 dark:bg-slate-800">رقم الطالب: {profile.student_id}</span>}
+              <span className="rounded-full bg-water-50 px-3 py-1 text-xs text-deep-600 dark:bg-slate-800">معرف الطالب: {profile.id}</span>
               {age !== null && <span className="rounded-full bg-water-50 px-3 py-1 text-xs text-deep-600 dark:bg-slate-800">{age} سنة</span>}
             </div>
           </div>

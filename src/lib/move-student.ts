@@ -12,7 +12,7 @@ export function filterMoveStudents(students: MoveStudentCandidate[], query: stri
   const normalizedQuery = normalize(query)
   if (!normalizedQuery) return students
   return students.filter((student) => (
-    [student.name, student.student_id, student.phone, student.sheikh.name]
+    [student.name, String(student.id), student.phone, student.sheikh.name]
       .filter(Boolean)
       .some((value) => normalize(String(value)).includes(normalizedQuery))
   ))

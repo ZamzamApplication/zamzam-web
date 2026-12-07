@@ -86,7 +86,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
     setDialog('export')
   }
   const canRecord = competition.status === 'active' && competition.start_date <= lastRecordDay
-  const searched = participants.filter(p => matchesTripSearch({ name: p.name, phone: '', student_code: '', sheikh_name: '' }, query))
+  const searched = participants.filter(p => matchesTripSearch({ name: p.name, phone: '', sheikh_name: '' }, query))
   // Rows still saving stay put so a tap doesn't make the student vanish from a filtered list mid-request.
   const visible = doneFilter === 'all' ? searched : searched.filter(p => {
     const key = entryKey(p.id, filterDate)
