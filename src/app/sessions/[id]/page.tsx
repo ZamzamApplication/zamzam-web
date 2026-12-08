@@ -16,6 +16,7 @@ import AttendanceStatusControl, { attendanceStatusColorClass } from '@/component
 import { configuredAbsentStatus, configuredAttendanceStatuses, configuredPresentStatus, countStudentsExceptAbsent, DEFAULT_ATTENDANCE_STATUSES } from '@/lib/attendance'
 import { sessionDescriptor } from '@/lib/session-label'
 import SessionMembershipModal from '@/components/SessionMembershipModal'
+import { studentStatusClass } from '@/lib/student-status'
 
 function isProgressDraftComplete(draft?: QuranProgressInput) {
   return isSurahAyahRangeComplete(draft)
@@ -58,7 +59,7 @@ function StudentRow({
   sheikhSelectionEnabled,
   presentStatus,
 }: {
-  student: { id: number; name: string; status: string; notes?: string; sheikh_id: number | null; profile_pic?: string | null; quran_progress_enabled?: boolean }
+  student: { id: number; name: string; status: string; student_status?: string; notes?: string; sheikh_id: number | null; profile_pic?: string | null; quran_progress_enabled?: boolean }
   circleSheikhs: { id: number; name: string }[]
   onStatusChange: (status: string) => void
   onNotesChange: (notes: string) => void
@@ -111,8 +112,13 @@ function StudentRow({
           </div>
         )}
         <div className="min-w-0 flex-1 md:contents">
-          <button type="button" onClick={onViewStudent} className="block max-w-full truncate text-right font-medium text-deep-800 hover:text-blue-700 hover:underline">
-            {student.name}
+          <button type="button" onClick={onViewStudent} className="flex min-w-0 max-w-full items-center gap-2 text-right font-medium text-deep-800 hover:text-blue-700 hover:underline md:block">
+            <span className="truncate">{student.name}</span>
+            {student.student_status === 'غير مقيد' && (
+              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${studentStatusClass('غير مقيد')}`}>
+                غير مقيد
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -172,6 +178,8 @@ function StudentRow({
   )
 }
 
+const SESSION_STUDENT_STATUS_ORDER = ['مقيد', 'مستبعد', 'منقطع', 'ضيف', 'غير مقيد'] as const
+
 function SheikhAccordion({
   group,
   circleSheikhs,
@@ -229,6 +237,13 @@ function SheikhAccordion({
   presentStatus: string
   absentStatus: string
 }) {
+  const [openStatusTab, setOpenStatusTab] = useState<string>('مقيد')
+  const studentsByStatus = useMemo(() => SESSION_STUDENT_STATUS_ORDER.reduce((acc, status) => {
+    acc[status] = group.students.filter(student => (student.student_status ?? 'مقيد') === status)
+    return acc
+  }, {} as Record<string, typeof group.students>), [group.students])
+  const tabStudents = openStatusTab ? studentsByStatus[openStatusTab] ?? [] : []
+  const enrolledCount = studentsByStatus['مقيد']?.length ?? 0
 
   return (
     <div className="attendance-sheikh-card glass-card relative z-0 overflow-visible rounded-2xl">
@@ -238,9 +253,10 @@ function SheikhAccordion({
         aria-expanded={expanded}
         className={`flex w-full items-center justify-between gap-3 rounded-t-2xl bg-water-100/30 px-5 py-4 transition hover:bg-water-200/30 ${expanded ? '' : 'rounded-b-2xl'}`}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
           <Icon name="chevron-down" className={`h-4 w-4 shrink-0 text-deep-400 transition-transform ${expanded ? '' : 'rotate-90'}`} />
           <span className="truncate text-lg font-bold text-deep-800">{group.sheikh.name}</span>
+          <span className="rounded-full bg-water-200/50 px-2 py-0.5 text-xs text-deep-600">{enrolledCount} طالب مقيد</span>
         </span>
         <span className="shrink-0 text-sm text-deep-500" aria-label={`${countStudentsExceptAbsent(group.students, absentStatus)} من ${group.students.length} غير غائبين`}>
           {countStudentsExceptAbsent(group.students, absentStatus)}/{group.students.length}
@@ -249,6 +265,17 @@ function SheikhAccordion({
 
       {expanded && (
         <div className="divide-y divide-water-200/30">
+          <div className="flex border-b border-water-200/30 px-2" role="tablist" aria-label={`حالات طلاب ${group.sheikh.name}`}>
+            {SESSION_STUDENT_STATUS_ORDER.map(status => {
+              const count = studentsByStatus[status].length
+              return <button key={status} type="button" role="tab" aria-selected={openStatusTab === status}
+                onClick={() => setOpenStatusTab(openStatusTab === status ? '' : status)}
+                className={`px-3 py-2 text-xs font-medium transition border-b-2 -mb-px ${openStatusTab === status ? 'border-cyan-500 text-blue-700 dark:text-blue-400' : 'border-transparent text-deep-500 hover:text-deep-700'}`}>
+                {status} ({count})
+              </button>
+            })}
+          </div>
+          {openStatusTab && (tabStudents.length > 0 ? <>
           <div className={`hidden md:grid ${sheikhSelectionEnabled ? 'grid-cols-[36px_1fr_minmax(144px,170px)_minmax(145px,180px)_1fr]' : 'grid-cols-[36px_1fr_minmax(144px,170px)_1fr]'} gap-2 items-center py-2 px-4 text-xs font-medium text-deep-500 bg-water-100/20`}>
             <span></span>
             <span>الطالب</span>
@@ -256,7 +283,7 @@ function SheikhAccordion({
             {sheikhSelectionEnabled && <span className="text-center">الشيخ</span>}
             <span>ملاحظات</span>
           </div>
-          {group.students.map((student) => (
+          {tabStudents.map((student) => (
             <StudentRow
               key={student.id}
               student={student}
@@ -285,6 +312,7 @@ function SheikhAccordion({
               presentStatus={presentStatus}
             />
           ))}
+          </> : <p className="px-5 py-4 text-center text-sm text-deep-400">لا يوجد طلاب</p>)}
         </div>
       )}
     </div>
@@ -738,23 +766,6 @@ export default function SessionAttendancePage() {
     if (attendanceSaved) await saveProgressDrafts()
   }
 
-  const handleMarkAllPresent = async () => {
-    if (!data || data.is_confirmed) return
-    const targets = data.sheikh_groups.flatMap((group) => group.students).filter((student) => student.status !== presentStatus)
-    if (targets.length === 0) return
-    const breakdown = Array.from(new Set(targets.map((student) => student.status)))
-      .map((status) => `${status}: ${targets.filter((student) => student.status === status).length}`)
-      .join(' · ')
-    const confirmed = await confirmAction({
-      title: `تسجيل الجميع «${presentStatus}»`,
-      message: `سيتم تحويل ${targets.length} طالب إلى «${presentStatus}» (${breakdown}).\nيمكنك بعدها تعديل أي طالب على حدة.`,
-      confirmLabel: 'تطبيق',
-      tone: 'default',
-    })
-    if (!confirmed) return
-    targets.forEach((student) => handleUpdateStatus(student.id, presentStatus))
-  }
-
   const handleConfirm = async () => {
     if (!data || confirming) return
     const students = data.sheikh_groups.flatMap((group) => group.students)
@@ -871,6 +882,7 @@ export default function SessionAttendancePage() {
           !normalizedStudentSearch
           || student.name.toLocaleLowerCase('ar').includes(normalizedStudentSearch)
           || student.phone?.toLocaleLowerCase('ar').includes(normalizedStudentSearch)
+          || student.student_status?.toLocaleLowerCase('ar').includes(normalizedStudentSearch)
           || group.sheikh.name.toLocaleLowerCase('ar').includes(normalizedStudentSearch)
         ))
         .sort((a, b) => a.name.localeCompare(b.name, 'ar', { sensitivity: 'base' })),
@@ -1023,20 +1035,10 @@ export default function SessionAttendancePage() {
         <label className="relative block flex-1">
           <span className="sr-only">بحث عن طالب</span>
           <Icon name="search" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-deep-400" />
-          <input value={studentSearch} onChange={event => setStudentSearch(event.target.value)} placeholder="ابحث باسم الطالب أو الهاتف أو الشيخ..." className="surface-field w-full rounded-xl py-2.5 pr-10 pl-10 text-sm" />
+          <input value={studentSearch} onChange={event => setStudentSearch(event.target.value)} placeholder="ابحث باسم الطالب أو الهاتف أو الحالة (مثل: غير مقيد) أو الشيخ..." className="surface-field w-full rounded-xl py-2.5 pr-10 pl-10 text-sm" />
           {studentSearch && <button type="button" onClick={() => setStudentSearch('')} aria-label="مسح البحث" className="absolute left-3 top-1/2 -translate-y-1/2 text-deep-400 hover:text-deep-700"><Icon name="close" className="h-4 w-4" /></button>}
         </label>
         <div className="flex gap-2">
-          {!readOnly && (
-            <button
-              type="button"
-              onClick={() => void handleMarkAllPresent()}
-              disabled={presentCount === totalCount}
-              className="water-btn-outline flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-40 sm:flex-none"
-            >
-              <Icon name="check" className="h-4 w-4" /> تسجيل الجميع «{presentStatus}»
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setExpandedSheikhs(allExpanded ? new Set() : new Set(data.sheikh_groups.map((g) => g.sheikh.id)))}

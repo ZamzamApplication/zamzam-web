@@ -7,7 +7,9 @@ import StandingsExportDialog from '@/components/competitions/StandingsExportDial
 import { api } from '@/lib/api'
 import { weeklyResultsTitle, type Competition, type WeeklyStandings } from '@/lib/competitions'
 
-export default function CompetitionLeaderboard({ competition, children }: { competition: Competition; children?: ReactNode }) {
+export default function CompetitionLeaderboard({ competition, children, onWeekChange }: {
+  competition: Competition; children?: ReactNode; onWeekChange?: (week: string) => void
+}) {
   const [selection, setSelection] = useState('current')
   const [result, setResult] = useState<{ selection: string; data?: WeeklyStandings; error?: string }>()
   const [lastWeek, setLastWeek] = useState<WeeklyStandings['week']>()
@@ -15,6 +17,8 @@ export default function CompetitionLeaderboard({ competition, children }: { comp
   const [exportData, setExportData] = useState<WeeklyStandings>()
   const current = result?.selection === selection ? result : undefined
   const data = current?.data
+
+  useEffect(() => { onWeekChange?.(selection) }, [onWeekChange, selection])
 
   useEffect(() => {
     const controller = new AbortController()

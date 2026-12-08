@@ -195,7 +195,10 @@ export interface StudentAttendance {
   phone?: string
   profile_pic?: string | null
   attendance_id: number | null
+  /** Attendance status (حاضر، غياب، ...) */
   status: string
+  /** Student enrolment status (مقيد، غير مقيد، ...) */
+  student_status?: string
   notes?: string
   sheikh_id: number | null
   quran_progress_enabled?: boolean

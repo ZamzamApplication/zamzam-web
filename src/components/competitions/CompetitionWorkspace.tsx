@@ -46,6 +46,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const [showQr, setShowQr] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
   const [exportSelection, setExportSelection] = useState<{ view: CompetitionPosterView; day: string; periodLabel?: string } | null>(null)
+  const [leaderboardWeek, setLeaderboardWeek] = useState('current')
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -100,6 +101,11 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
   const emptyMessage = query ? 'لا توجد نتائج مطابقة.' : doneFilter === 'done' ? 'لم ينجز أحد التحدي في هذا اليوم بعد.' : doneFilter === 'not_done' ? 'أنجز الجميع التحدي في هذا اليوم 🎉' : 'لا يوجد متسابقون.'
   const token = publicToken(competition.public_url)
   const shareUrl = token && typeof window !== 'undefined' ? `${window.location.origin}/leaderboard/${token}` : ''
+  const whatsappPosterContext = tab === 'day'
+    ? ({ view: 'daily', day } as const)
+    : tab === 'grid'
+      ? ({ view: 'weekly', day: lastWeekDay } as const)
+      : ({ view: 'leaderboard', leaderboardWeek } as const)
 
   const flash = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 3500) }
 
@@ -170,7 +176,8 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
     <div className="flex rounded-xl border border-water-200 bg-white/50 p-1 dark:bg-slate-900/50" role="tablist">{tabs.map(item => <button key={item.key} id={`competition-tab-${item.key}`} type="button" role="tab" aria-controls="competition-tab-panel" aria-selected={tab === item.key} onClick={() => setTab(item.key)} className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-bold transition ${tab === item.key ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-700 dark:text-cyan-300' : 'text-deep-500'}`}>{item.label}</button>)}</div>
 
     <div role="tabpanel" id="competition-tab-panel" aria-labelledby={`competition-tab-${tab}`} className="space-y-5">
-      {isAdmin && <CompetitionWhatsAppCard competition={competition} onChanged={async message => { await load(true); flash(message) }} />}
+      {isAdmin && <CompetitionWhatsAppCard competition={competition} posterContext={whatsappPosterContext}
+        onChanged={async message => { await load(true); flash(message) }} />}
 
       {tab !== 'leaderboard' ? <section className="glass-card rounded-3xl p-3 sm:p-5">
         <header className="mb-4">
@@ -203,7 +210,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
           onToggle={(id, date, value) => record([id], date, value)}
           onRemove={isAdmin && competition.status !== 'ended' ? (id, name) => setConfirm({ kind: 'remove', id, name }) : undefined} />}
       </section>
-        : <CompetitionLeaderboard key={competition.id} competition={competition}>
+        : <CompetitionLeaderboard key={competition.id} competition={competition} onWeekChange={setLeaderboardWeek}>
           {isAdmin && <section className="glass-card rounded-3xl p-5 sm:p-6" aria-labelledby="public-link-title">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h2 id="public-link-title" className="font-bold text-deep-900">رابط المشاركة العام</h2><p className="mt-1 text-xs leading-5 text-deep-500">رابط يفتحه أي شخص دون تسجيل دخول. يعرض {competition.name_display === 'short' ? 'الاسم الأول وأول حرف من الثاني' : 'الأسماء كاملة'}{competition.show_photos ? ' مع صور الطلاب' : ''} و{competition.public_limit ? `أول ${arabicNumber(competition.public_limit)} مراكز` : 'كل من لديه نقاط'} فقط.</p></div>

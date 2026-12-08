@@ -1,6 +1,7 @@
 export type CompetitionStatus = 'draft' | 'active' | 'ended'
 export type Trophy = 'gold' | 'silver' | 'bronze'
 export type CompetitionPosterView = 'daily' | 'weekly'
+export type CompetitionWhatsAppPosterView = CompetitionPosterView | 'leaderboard'
 
 export interface Competition {
   id: number
@@ -28,6 +29,7 @@ export interface Competition {
   whatsapp_last_error?: string | null
   /** Previously saved caption template. */
   whatsapp_caption?: string | null
+  whatsapp_poster_view?: CompetitionWhatsAppPosterView
   participant_count?: number
 }
 

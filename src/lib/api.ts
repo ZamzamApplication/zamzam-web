@@ -111,8 +111,11 @@ export const api = {
   getCompetition(id: number) {
     return request<import('./competitions').CompetitionDetail>(`/competitions/${id}`)
   },
-  getCompetitionStandings(id: number, week: string, signal: AbortSignal) {
-    return request<import('./competitions').WeeklyStandings>(`/competitions/${id}/standings?week=${encodeURIComponent(week)}`, { signal })
+  getCompetitionStandings(id: number, week = 'current', signal?: AbortSignal) {
+    return request<import('./competitions').WeeklyStandings>(
+      `/competitions/${id}/standings?week=${encodeURIComponent(week)}`,
+      signal ? { signal } : {},
+    )
   },
   updateCompetition(id: number, body: import('./competitions').CompetitionInput & { expected_version: number }) {
     return request<import('./competitions').Competition>(`/competitions/${id}`, { method: 'PUT', body: JSON.stringify(body) })
@@ -123,10 +126,14 @@ export const api = {
   setCompetitionPublicLink(id: number, enabled: boolean, regenerate: boolean, expectedVersion: number) {
     return request<import('./competitions').Competition>(`/competitions/${id}/public-link`, { method: 'POST', body: JSON.stringify({ enabled, regenerate, expected_version: expectedVersion }) })
   },
-  setCompetitionWhatsApp(id: number, groupId: string | null, sendTime: string | null, timezone: string, caption: string | null) {
-    return request<import('./competitions').Competition>(`/competitions/${id}/whatsapp`, { method: 'PUT', body: JSON.stringify({ group_id: groupId, send_time: sendTime, timezone, caption }) })
+  setCompetitionWhatsApp(id: number, groupId: string | null, sendTime: string | null, timezone: string, caption: string | null,
+    posterView: import('./competitions').CompetitionWhatsAppPosterView = 'weekly') {
+    return request<import('./competitions').Competition>(`/competitions/${id}/whatsapp`, {
+      method: 'PUT',
+      body: JSON.stringify({ group_id: groupId, send_time: sendTime, timezone, caption, poster_view: posterView }),
+    })
   },
-  sendCompetitionWhatsApp(id: number, day?: string, view: import('./competitions').CompetitionPosterView = 'weekly') {
+  sendCompetitionWhatsApp(id: number, day?: string, view: import('./competitions').CompetitionWhatsAppPosterView = 'weekly') {
     const query = new URLSearchParams({ view })
     if (day) query.set('on', day)
     return request<{ ok: boolean }>(`/competitions/${id}/whatsapp/send?${query}`, { method: 'POST' })
