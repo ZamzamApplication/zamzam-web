@@ -1727,6 +1727,7 @@ function ManageContent() {
   const visibleSheikhs = sheikhs
     .map(sheikh => ({
       ...sheikh,
+      studentCount: sheikh.students.filter(student => student.status === 'مقيد' || student.status === 'غير مقيد').length,
       students: sheikh.students.filter(student => (
         !normalizedStudentSearch
         || student.name.toLocaleLowerCase('ar').includes(normalizedStudentSearch)
@@ -1829,7 +1830,7 @@ function ManageContent() {
                     <button type="button" onClick={() => toggleSheikh(sheikh.id)} aria-expanded={isExpanded} className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap text-right">
                       <Icon name="chevron-down" className={`h-4 w-4 shrink-0 text-deep-400 transition-transform duration-200 ${isExpanded ? '' : 'rotate-90'}`} />
                       <span className="text-lg font-bold text-deep-800 truncate">{sheikh.name}</span>
-                      <span className="text-xs bg-water-200/50 text-deep-600 px-2 py-0.5 rounded-full">{sheikh.students.filter(student => student.status === 'مقيد').length} طالب مقيد</span>
+                      <span className="text-xs bg-water-200/50 text-deep-600 px-2 py-0.5 rounded-full">{sheikh.studentCount} طالب</span>
                     </button>
                     {(canManageStudents || canManageStaff) && <div className="grid grid-cols-3 gap-2 sm:flex">
                       {canManageStudents && <button onClick={() => setAddingStudent({ id: sheikh.id, name: sheikh.name })} className="water-btn-outline px-3 py-2 rounded-xl text-xs">+ طالب</button>}

@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api'
 import type { StudentCategory, StudentInfo } from '@/lib/types'
 import { toggleCategorySelection, toggleStudentGroupSelection } from '@/lib/student-categories'
-import { studentStatusClass } from '@/lib/student-status'
+import { isSessionRosterStudent, studentStatusClass } from '@/lib/student-status'
 import { confirmAction } from '@/lib/ui-feedback'
 
 const MEMBERSHIP_TABS = [
+  { key: 'all', label: 'الكل', statuses: null },
   { key: 'enrolled', label: 'مقيد وضيف', statuses: new Set(['مقيد', 'ضيف']) },
   { key: 'not_enrolled', label: 'غير مقيد', statuses: new Set(['غير مقيد']) },
 ] as const
@@ -25,7 +26,7 @@ export default function SessionMembershipModal({ sessionId, expectedVersion, ini
   const [categories, setCategories] = useState<StudentCategory[]>([])
   const [selected, setSelected] = useState<Set<number>>(new Set(initialStudentIds))
   const [selectedCategories, setSelectedCategories] = useState<Set<number>>(new Set())
-  const [activeTab, setActiveTab] = useState<TabKey>('enrolled')
+  const [activeTab, setActiveTab] = useState<TabKey>('all')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -33,7 +34,7 @@ export default function SessionMembershipModal({ sessionId, expectedVersion, ini
   useEffect(() => {
     Promise.all([api.getStudents(), api.getStudentCategories()])
       .then(([studentRows, categoryRows]) => {
-        setStudents(studentRows.filter(student => ['مقيد', 'ضيف', 'غير مقيد'].includes(student.status)))
+        setStudents(studentRows.filter(isSessionRosterStudent))
         setCategories(categoryRows)
       })
       .catch((reason: any) => setError(reason.message || 'تعذر تحميل الطلاب'))
@@ -55,24 +56,13 @@ export default function SessionMembershipModal({ sessionId, expectedVersion, ini
   }, [tabStudents])
 
   const tabCounts = useMemo(() => Object.fromEntries(
-    MEMBERSHIP_TABS.map(tab => [tab.key, students.filter(student => tab.statuses.has(student.status)).length]),
+    MEMBERSHIP_TABS.map(({ key, statuses }) => [key, statuses ? students.filter(student => statuses.has(student.status)).length : students.length]),
   ) as Record<TabKey, number>, [students])
 
   const toggleCategory = (categoryId: number) => {
     const next = toggleCategorySelection(selectedCategories, selected, categoryId, students)
     setSelectedCategories(next.categories)
     setSelected(next.students)
-  }
-
-  const selectAllInTab = () => {
-    const tabIds = tabStudents.map(student => student.id)
-    const everySelected = tabIds.every(id => selected.has(id))
-    setSelected(current => {
-      const next = new Set(current)
-      if (everySelected) tabIds.forEach(id => next.delete(id))
-      else tabIds.forEach(id => next.add(id))
-      return next
-    })
   }
 
   const save = async () => {
@@ -91,6 +81,7 @@ export default function SessionMembershipModal({ sessionId, expectedVersion, ini
     }
   }
 
+  const allSelected = students.length > 0 && students.every(student => selected.has(student.id))
   const tabAllSelected = tabStudents.length > 0 && tabStudents.every(student => selected.has(student.id))
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" onClick={onClose}>
@@ -108,9 +99,12 @@ export default function SessionMembershipModal({ sessionId, expectedVersion, ini
         </button>)}
       </div>
       <div className="mt-4 rounded-xl border border-water-200/70 p-3">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-bold text-deep-800">المحددون ({selected.size})</span>
-          <button type="button" onClick={selectAllInTab} disabled={!tabStudents.length} className="text-xs font-semibold text-blue-700 disabled:opacity-40">{tabAllSelected ? 'إلغاء تبويب' : 'اختيار التبويب'}</button>
+          <div className="flex gap-3">
+            {activeTab !== 'all' && <button type="button" onClick={() => setSelected(current => toggleStudentGroupSelection(current, tabStudents.map(student => student.id)))} disabled={!tabStudents.length} className="text-xs font-semibold text-blue-700 disabled:opacity-40">{tabAllSelected ? 'إلغاء تبويب' : 'اختيار التبويب'}</button>}
+            <button type="button" onClick={() => setSelected(current => toggleStudentGroupSelection(current, students.map(student => student.id)))} disabled={!students.length} className="text-xs font-semibold text-blue-700 disabled:opacity-40">{allSelected ? 'إلغاء تحديد الكل' : 'تحديد الكل'}</button>
+          </div>
         </div>
         {loading ? <p className="py-6 text-center text-sm text-deep-500">جاري التحميل...</p>
           : tabStudents.length === 0 ? <p className="py-6 text-center text-sm text-deep-500">لا يوجد طلاب في هذا التبويب.</p>

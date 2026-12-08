@@ -12,3 +12,7 @@ export function studentStatusClass(status: string) {
 }
 
 export const STUDENT_STATUSES = ['مقيد', 'مستبعد', 'منقطع', 'ضيف', 'غير مقيد'] as const
+
+export function isSessionRosterStudent(student: { status: string }) {
+  return student.status === 'مقيد' || student.status === 'ضيف' || student.status === 'غير مقيد'
+}

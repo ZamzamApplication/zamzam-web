@@ -5,6 +5,7 @@ import { ScheduleForm } from './SessionSchedules'
 import { api } from '@/lib/api'
 import type { StudentCategory, StudentInfo } from '@/lib/types'
 import { toggleCategorySelection, toggleStudentGroupSelection } from '@/lib/student-categories'
+import { isSessionRosterStudent, studentStatusClass } from '@/lib/student-status'
 
 function todayLocalDate(): string {
   const today = new Date()
@@ -45,7 +46,7 @@ export default function CreateSessionModal({ onClose, onCreated, onScheduled }: 
       const [categoryRows, studentRows] = await Promise.all([api.getStudentCategories(), api.getStudents()])
       if (cancelled) return
       setCategories(categoryRows)
-        setStudents(studentRows.filter(student => student.status === 'مقيد' || student.status === 'ضيف'))
+      setStudents(studentRows.filter(isSessionRosterStudent))
     }).catch((reason: any) => {
       if (!cancelled) setError(reason.message || 'تعذر تحميل خيارات الحلقة')
     }).finally(() => {
@@ -137,8 +138,8 @@ export default function CreateSessionModal({ onClose, onCreated, onScheduled }: 
             <div className="rounded-xl border border-water-200/70 bg-white/35 p-3 dark:bg-slate-800/35">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <p className="text-sm font-bold text-deep-800">طلاب الحلقة ({selectedStudents.size})</p>
-                <button type="button" onClick={() => setSelectedStudents(selectedStudents.size === students.length ? new Set() : new Set(students.map(student => student.id)))} className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-                  {selectedStudents.size === students.length ? 'إلغاء اختيار الكل' : 'اختيار الكل'}
+                <button type="button" disabled={!students.length} onClick={() => setSelectedStudents(current => toggleStudentGroupSelection(current, students.map(student => student.id)))} className="text-xs font-semibold text-blue-700 disabled:opacity-40 dark:text-blue-300">
+                  {students.length > 0 && selectedStudents.size === students.length ? 'إلغاء تحديد الكل' : 'تحديد الكل'}
                 </button>
               </div>
               {loadingOptions ? <p className="py-5 text-center text-sm text-deep-500">جاري تحميل الطلاب...</p> : <div className="max-h-72 space-y-3 overflow-y-auto pl-1">
@@ -153,6 +154,7 @@ export default function CreateSessionModal({ onClose, onCreated, onScheduled }: 
                     {rows.map(student => <label key={student.id} className="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-water-100/40">
                       <input type="checkbox" checked={selectedStudents.has(student.id)} onChange={() => toggleStudent(student.id)} className="rounded" />
                       <span className="min-w-0 truncate text-sm text-deep-800">{student.name}</span>
+                      {student.status === 'غير مقيد' && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${studentStatusClass(student.status)}`}>{student.status}</span>}
                     </label>)}
                   </div>
                 </section>

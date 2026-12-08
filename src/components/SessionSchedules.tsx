@@ -5,6 +5,7 @@ import { WEEKDAYS, browserTimezone, localToday, schedulePayload, weekdaysLabel }
 import type { SessionSchedule } from '@/lib/session-schedules'
 import type { StudentCategory, StudentInfo } from '@/lib/types'
 import { confirmAction } from '@/lib/ui-feedback'
+import { isSessionRosterStudent } from '@/lib/student-status'
 
 export function ScheduleForm({ schedule, onSaved }: { schedule?: SessionSchedule; onSaved: () => void }) {
   const [weekdays, setWeekdays] = useState<number[]>(schedule?.weekdays || [])
@@ -27,7 +28,7 @@ export function ScheduleForm({ schedule, onSaved }: { schedule?: SessionSchedule
       if (enabled) {
         const [c, s] = await Promise.all([api.getStudentCategories(), api.getStudents()])
         if (!live) return
-        setCategories(c); setStudents(s.filter(v => ['مقيد', 'ضيف'].includes(v.status)))
+        setCategories(c); setStudents(s.filter(isSessionRosterStudent))
       }
       if (live) setReady(true)
     }).catch(e => { if (live) setError(e.message || 'تعذر تحميل الخيارات') })
