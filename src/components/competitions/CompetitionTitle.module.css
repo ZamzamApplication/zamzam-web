@@ -1,0 +1,46 @@
+.title {
+  display: inline-grid;
+  max-width: 100%;
+  font-family: var(--font-cairo), Cairo, sans-serif;
+  font-size: clamp(2rem, 8.9vw, 4.125rem);
+  font-weight: 900;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  color: #a36200;
+}
+
+.fill,
+.outline {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.outline {
+  color: #2a1700;
+  -webkit-text-stroke: 0.112em #2a1700;
+  text-shadow: 0 0.075em #2a1700, 0 0 0.35em rgb(245 179 1 / 40%);
+  transform: translateY(0.025em);
+}
+
+.fill {
+  position: relative;
+}
+
+@supports (background-clip: text) {
+  .fill {
+    background: linear-gradient(#fff6d5 12%, #ffd75e 40%, #f5b301 61%, #b87400 80%) text;
+    background-size: 100% 1.25em;
+    color: transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  .outline {
+    visibility: hidden;
+  }
+
+  .fill {
+    background: none;
+    color: CanvasText;
+  }
+}

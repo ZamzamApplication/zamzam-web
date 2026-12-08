@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import LeaderboardList from '@/components/competitions/LeaderboardList'
 import CompetitionPeriod from '@/components/competitions/CompetitionPeriod'
-import { LIVE_RESULTS_LABEL, arabicNumber, weeklyResultsTitle, type PublicLeaderboard } from '@/lib/competitions'
+import CompetitionTitle from '@/components/competitions/CompetitionTitle'
+import { LIVE_RESULTS_LABEL, WEEKLY_LIVE_RESULTS_LABEL, arabicNumber, weeklyResultsTitle, type PublicLeaderboard } from '@/lib/competitions'
 
 const REFRESH_MS = 60_000
 
@@ -36,9 +37,6 @@ export default function LeaderboardPage() {
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load() }, REFRESH_MS)
     return () => { controller.abort(); window.clearInterval(timer) }
   }, [scope, token])
-  const title = board?.week ? weeklyResultsTitle(board.week) : LIVE_RESULTS_LABEL
-  useEffect(() => { document.title = title }, [title])
-
   return <main className="relative min-h-screen overflow-hidden px-4 pb-10 pt-6 sm:px-6">
     <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-amber-300/25 blur-3xl dark:bg-amber-600/10" />
     <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -left-32 h-96 w-96 rounded-full bg-cyan-300/20 blur-3xl dark:bg-cyan-700/10" />
@@ -53,8 +51,8 @@ export default function LeaderboardPage() {
         : <>
           <section className="mt-8 text-center">
             <p className="text-xs font-bold tracking-wide text-amber-600 dark:text-amber-300">{board.status === 'ended' ? '🏁 النتائج النهائية' : '● المسابقة جارية'}</p>
-            <h1 className="mt-2 text-2xl font-extrabold text-deep-900 sm:text-3xl">{title}</h1>
-            <p className="mt-2 font-bold text-deep-700">{board.title}</p>
+            <h1 className="mt-2"><CompetitionTitle>{board.title}</CompetitionTitle></h1>
+            <p className="mt-2 font-bold text-deep-700">{board.week ? weeklyResultsTitle(board.week) : WEEKLY_LIVE_RESULTS_LABEL}</p>
             <p className="mt-2 text-sm text-deep-500">{arabicNumber(board.participant_count)} متسابق</p>
             {board.description && <p className="mx-auto mt-4 max-w-xl whitespace-pre-wrap text-sm leading-7 text-deep-600">{board.description}</p>}
           </section>

@@ -14,6 +14,7 @@ import FeedbackHost from '@/components/FeedbackHost'
 import PwaRegistration from '@/components/PwaRegistration'
 import TahfizSwitcher from '@/components/TahfizSwitcher'
 import Icon from '@/components/Icon'
+import { WEEKLY_LIVE_RESULTS_LABEL } from '@/lib/competitions'
 import { BrandMark, DesktopNavLinks, MobileBottomNav, SESSION_SECTION_TABS, SectionTabs, ThemeToggle, homePathFor, isPathAllowed, mobileNavFor, reachablePathsFor, sessionTabsFor } from '@/components/AppNavigation'
 import TahfizInitialSettingsFields, { DEFAULT_INITIAL_TAHFIZ_SETTINGS, type TahfizInitialSettings } from '@/components/TahfizInitialSettingsFields'
 
@@ -233,7 +234,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (isPublicAuthPage || isLandingPage || isPendingPage) {
     return (
       <html lang="ar" dir="rtl" suppressHydrationWarning>
-        <SharedHead title={isLandingPage ? 'زمزم — رفيق رحلتكم مع القرآن' : title}>
+        <SharedHead title={isLandingPage ? 'زمزم — رفيق رحلتكم مع القرآن' : isLeaderboardPage ? WEEKLY_LIVE_RESULTS_LABEL : title}>
           {isLandingPage && <meta name="description" content="مساحة عربية لإدارة حلقات تحفيظ القرآن. نظّم الحلقات والطلاب، سجّل الحضور، وتابع خطط الحفظ والمراجعة والتقارير مع زمزم." />}
           {/* Leaderboards list children's names: shareable by link, never indexed. */}
           {isLeaderboardPage && <meta name="robots" content="noindex, nofollow" />}

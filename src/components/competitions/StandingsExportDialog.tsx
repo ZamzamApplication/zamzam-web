@@ -64,15 +64,13 @@ export default function StandingsExportDialog(props: Props) {
   }
   const share = async () => {
     if (!file) return
-    const image = { files: [file] }
-    const withCaption = { ...image, text: caption ?? undefined }
-    try { await navigator.share(caption && navigator.canShare?.(withCaption) ? withCaption : image) } catch { /* cancelled */ }
+    try { await navigator.share({ files: [file] }) } catch { /* cancelled */ }
   }
   const copyCaption = async () => {
     if (!caption) return
     try {
       await navigator.clipboard.writeText(caption)
-      setCopyNotice('تم نسخ النص المرفق.')
+      setCopyNotice('تم نسخ نص رسالة الرابط.')
     } catch {
       setCopyNotice('يمكنك تحديد النص ونسخه يدويًا.')
     }
@@ -82,7 +80,7 @@ export default function StandingsExportDialog(props: Props) {
     setSending(true); setCopyNotice('')
     try {
       await api.sendCompetitionExport(competition.id, view, day, file)
-      setCopyNotice(caption ? 'تم إرسال الصورة والنص المرفق إلى مجموعة واتساب.' : 'تم إرسال الصورة إلى مجموعة واتساب المحددة في إعدادات المسابقة.')
+      setCopyNotice(caption ? 'تم إرسال الصورة إلى مجموعة واتساب، ثم الرابط في رسالة منفصلة.' : 'تم إرسال الصورة إلى مجموعة واتساب المحددة في إعدادات المسابقة.')
     } catch (err) {
       setCopyNotice(err instanceof Error ? err.message : 'تعذر الإرسال إلى واتساب.')
     } finally {
@@ -104,12 +102,12 @@ export default function StandingsExportDialog(props: Props) {
     </div>
     {caption && <div className="mt-4 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor="standings-export-caption" className="text-sm font-bold">النص المرفق</label>
+        <label htmlFor="standings-export-caption" className="text-sm font-bold">نص رسالة الرابط</label>
         <button type="button" disabled={!canCopyText} onClick={copyCaption} className="water-btn-outline min-h-11 rounded-xl px-4 text-sm font-bold disabled:opacity-40">نسخ النص</button>
       </div>
       <textarea id="standings-export-caption" readOnly rows={4} value={caption} className="surface-field w-full rounded-xl p-3 text-sm leading-6" />
     </div>}
-    {view === 'leaderboard' && !caption && <p className="mt-3 text-sm text-deep-500">فعّل رابط المشاركة العام للمسابقة لإرفاقه بالصورة.</p>}
+    {view === 'leaderboard' && !caption && <p className="mt-3 text-sm text-deep-500">فعّل رابط المشاركة العام للمسابقة لإرساله في رسالة بعد الصورة.</p>}
     {!competition.whatsapp_group_id && <p className="mt-3 text-sm text-deep-500">يتطلب الإرسال اختيار مجموعة واتساب في إعدادات المسابقة.</p>}
     {copyNotice && <p role="status" className="mt-3 text-sm text-deep-600">{copyNotice}</p>}
   </TripDialog>

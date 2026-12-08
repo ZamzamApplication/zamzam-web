@@ -98,6 +98,7 @@ export interface StudentCompetitionCard {
 
 export const STATUS_LABELS: Record<CompetitionStatus, string> = { draft: 'مسودة', active: 'جارية', ended: 'انتهت' }
 export const LIVE_RESULTS_LABEL = 'لوحة النتائج المباشرة'
+export const WEEKLY_LIVE_RESULTS_LABEL = 'لوحة النتائح الاسبوعية المباشرة'
 
 export const TROPHY_META: Record<Trophy, { label: string; color: string; ring: string; text: string }> = {
   gold: { label: 'المركز الأول', color: '#f5b301', ring: 'ring-amber-300 dark:ring-amber-500/60', text: 'text-amber-600 dark:text-amber-300' },
