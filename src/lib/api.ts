@@ -133,16 +133,20 @@ export const api = {
       body: JSON.stringify({ group_id: groupId, send_time: sendTime, timezone, caption, poster_view: posterView }),
     })
   },
-  sendCompetitionWhatsApp(id: number, day?: string, view: import('./competitions').CompetitionWhatsAppPosterView = 'weekly') {
-    const query = new URLSearchParams({ view })
+  getCompetitionPoster(id: number, view: import('./competitions').CompetitionWhatsAppPosterView, day: string, signal?: AbortSignal) {
+    const query = new URLSearchParams({ on: day, view })
+    return request<Blob>(`/competitions/${id}/poster?${query}`, { signal }, 'blob')
+  },
+  sendCompetitionWhatsApp(id: number, view: import('./competitions').CompetitionWhatsAppPosterView, groupId: string, day?: string) {
+    const query = new URLSearchParams({ view, group_id: groupId })
     if (day) query.set('on', day)
     return request<{ ok: boolean }>(`/competitions/${id}/whatsapp/send?${query}`, { method: 'POST' })
   },
-  sendCompetitionExport(id: number, day: string, image: File, withPublicLink = false) {
+  sendCompetitionExport(id: number, view: import('./competitions').CompetitionWhatsAppPosterView, day: string, image: File) {
     const body = new FormData()
     body.set('image', image)
-    const query = new URLSearchParams({ on: day })
-    if (withPublicLink) query.set('with_public_link', 'true')
+    const query = new URLSearchParams({ on: day, view })
+    if (view === 'leaderboard') query.set('with_public_link', 'true')
     return request<{ ok: boolean }>(`/competitions/${id}/whatsapp/send?${query}`, { method: 'POST', body })
   },
   getCompetitionStudents() {

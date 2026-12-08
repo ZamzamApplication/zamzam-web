@@ -177,6 +177,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
 
     <div role="tabpanel" id="competition-tab-panel" aria-labelledby={`competition-tab-${tab}`} className="space-y-5">
       {isAdmin && <CompetitionWhatsAppCard competition={competition} posterContext={whatsappPosterContext}
+        sendDisabled={pending.size > 0 || (tab === 'day' ? day > lastRecordDay : tab === 'grid' && !hasWeekDays)}
         onChanged={async message => { await load(true); flash(message) }} />}
 
       {tab !== 'leaderboard' ? <section className="glass-card rounded-3xl p-3 sm:p-5">
@@ -210,7 +211,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
           onToggle={(id, date, value) => record([id], date, value)}
           onRemove={isAdmin && competition.status !== 'ended' ? (id, name) => setConfirm({ kind: 'remove', id, name }) : undefined} />}
       </section>
-        : <CompetitionLeaderboard key={competition.id} competition={competition} onWeekChange={setLeaderboardWeek}>
+        : <CompetitionLeaderboard key={competition.id} competition={competition} selection={leaderboardWeek} onWeekChange={setLeaderboardWeek}>
           {isAdmin && <section className="glass-card rounded-3xl p-5 sm:p-6" aria-labelledby="public-link-title">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h2 id="public-link-title" className="font-bold text-deep-900">رابط المشاركة العام</h2><p className="mt-1 text-xs leading-5 text-deep-500">رابط يفتحه أي شخص دون تسجيل دخول. يعرض {competition.name_display === 'short' ? 'الاسم الأول وأول حرف من الثاني' : 'الأسماء كاملة'}{competition.show_photos ? ' مع صور الطلاب' : ''} و{competition.public_limit ? `أول ${arabicNumber(competition.public_limit)} مراكز` : 'كل من لديه نقاط'} فقط.</p></div>

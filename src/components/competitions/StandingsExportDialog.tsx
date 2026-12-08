@@ -2,13 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { TripDialog } from '@/components/trips/TripForms'
-import { canvasToPng, renderWeeklyLeaderboard } from '@/lib/competition-poster'
-import { api, request } from '@/lib/api'
-import { LIVE_RESULTS_LABEL, type Competition, type CompetitionPosterView, type WeeklyStandings } from '@/lib/competitions'
+import { canvasToPng } from '@/lib/competition-poster'
+import { api } from '@/lib/api'
+import { LIVE_RESULTS_LABEL, type Competition, type CompetitionWhatsAppPosterView } from '@/lib/competitions'
 
-type ExportView = CompetitionPosterView | 'leaderboard'
-
-const VIEW_LABELS: Record<ExportView, string> = {
+const VIEW_LABELS: Record<CompetitionWhatsAppPosterView, string> = {
   daily: 'حضور الفجر اليومي',
   weekly: 'الترتيب الأسبوعي',
   leaderboard: LIVE_RESULTS_LABEL,
@@ -16,14 +14,14 @@ const VIEW_LABELS: Record<ExportView, string> = {
 
 type Props = {
   competition: Competition
+  view: CompetitionWhatsAppPosterView
+  day: string
   periodLabel?: string
   onClose: () => void
-} & ({ view: CompetitionPosterView; day: string; standings?: never }
-  | { view: 'leaderboard'; standings: WeeklyStandings; day?: never })
+}
 
 export default function StandingsExportDialog(props: Props) {
-  const { competition, view, periodLabel, onClose, standings } = props
-  const day = props.view === 'leaderboard' ? props.standings.week.start : props.day
+  const { competition, view, day, periodLabel, onClose } = props
   const caption = view === 'leaderboard' ? competition.public_share_caption : null
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null)
   const [error, setError] = useState('')
@@ -35,20 +33,15 @@ export default function StandingsExportDialog(props: Props) {
     const controller = new AbortController()
     let url = ''
     setPreview(null); setError(''); setCopyNotice('')
-    const query = new URLSearchParams({ on: day, view })
-    const image = standings
-      ? renderWeeklyLeaderboard(competition.title, standings.week, standings.standings)
-      : request<Blob>(`/competitions/${competition.id}/poster?${query}`, { signal: controller.signal }, 'blob')
-    image.then(blob => {
+    api.getCompetitionPoster(competition.id, view, day, controller.signal).then(blob => {
       if (controller.signal.aborted) return
       url = URL.createObjectURL(blob)
       setPreview({ blob, url })
     }).catch(err => !controller.signal.aborted && setError(err.message || 'تعذر إنشاء الصورة'))
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [competition.id, competition.title, day, standings, view])
+  }, [competition.id, day, view])
 
-  const extension = view === 'leaderboard' ? 'png' : 'jpg'
-  const fileName = `${competition.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'competition'} - ${VIEW_LABELS[view]} - ${day}.${extension}`
+  const fileName = `${competition.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'competition'} - ${VIEW_LABELS[view]} - ${day}.jpg`
   const download = () => {
     if (!preview) return
     const link = document.createElement('a')
@@ -88,7 +81,7 @@ export default function StandingsExportDialog(props: Props) {
     if (!file || sending || !competition.whatsapp_group_id) return
     setSending(true); setCopyNotice('')
     try {
-      await api.sendCompetitionExport(competition.id, day, file, view === 'leaderboard')
+      await api.sendCompetitionExport(competition.id, view, day, file)
       setCopyNotice(caption ? 'تم إرسال الصورة والنص المرفق إلى مجموعة واتساب.' : 'تم إرسال الصورة إلى مجموعة واتساب المحددة في إعدادات المسابقة.')
     } catch (err) {
       setCopyNotice(err instanceof Error ? err.message : 'تعذر الإرسال إلى واتساب.')

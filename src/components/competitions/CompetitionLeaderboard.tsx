@@ -7,18 +7,15 @@ import StandingsExportDialog from '@/components/competitions/StandingsExportDial
 import { api } from '@/lib/api'
 import { weeklyResultsTitle, type Competition, type WeeklyStandings } from '@/lib/competitions'
 
-export default function CompetitionLeaderboard({ competition, children, onWeekChange }: {
-  competition: Competition; children?: ReactNode; onWeekChange?: (week: string) => void
+export default function CompetitionLeaderboard({ competition, children, selection, onWeekChange }: {
+  competition: Competition; children?: ReactNode; selection: string; onWeekChange: (week: string) => void
 }) {
-  const [selection, setSelection] = useState('current')
   const [result, setResult] = useState<{ selection: string; data?: WeeklyStandings; error?: string }>()
   const [lastWeek, setLastWeek] = useState<WeeklyStandings['week']>()
   const [attempt, setAttempt] = useState(0)
-  const [exportData, setExportData] = useState<WeeklyStandings>()
+  const [exportDay, setExportDay] = useState<string>()
   const current = result?.selection === selection ? result : undefined
   const data = current?.data
-
-  useEffect(() => { onWeekChange?.(selection) }, [onWeekChange, selection])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -34,9 +31,9 @@ export default function CompetitionLeaderboard({ competition, children, onWeekCh
 
   return <section className="space-y-4">
     {children}
-    {lastWeek && <CompetitionPeriod week={lastWeek} disabled={!data || !!exportData} onChange={week => {
+    {lastWeek && <CompetitionPeriod week={lastWeek} disabled={!data || !!exportDay} onChange={week => {
       setResult(undefined)
-      setSelection(week)
+      onWeekChange(week)
     }} />}
     {!current && <p role="status" className="py-6 text-center text-sm text-deep-500">جارٍ تحميل الترتيب…</p>}
     {current?.error && <div className="py-6 text-center text-sm text-deep-600">
@@ -49,13 +46,13 @@ export default function CompetitionLeaderboard({ competition, children, onWeekCh
     {data && <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-bold text-deep-900">{weeklyResultsTitle(data.week)}</h2>
-        <button type="button" onClick={() => setExportData(data)} className="water-btn-outline min-h-11 rounded-xl px-4 text-sm font-bold">
+        <button type="button" onClick={() => setExportDay(data.week.start)} className="water-btn-outline min-h-11 rounded-xl px-4 text-sm font-bold">
           تصدير صورة
         </button>
       </div>
       <LeaderboardList rows={data.standings} />
     </>}
-    {exportData && <StandingsExportDialog competition={competition} view="leaderboard" standings={exportData}
-      onClose={() => setExportData(undefined)} />}
+    {exportDay && <StandingsExportDialog competition={competition} view="leaderboard" day={exportDay}
+      onClose={() => setExportDay(undefined)} />}
   </section>
 }
