@@ -1,3 +1,5 @@
+import { getArabicDay } from './format'
+
 export type CompetitionStatus = 'draft' | 'active' | 'ended'
 export type Trophy = 'gold' | 'silver' | 'bronze'
 export type CompetitionPosterView = 'daily' | 'weekly'
@@ -160,7 +162,7 @@ export function shortDate(day: string, locale = 'ar-EG'): string {
 
 export function weeklyResultsTitle(week: CompetitionWeek): string {
   const lastDay = week.end < week.latest_day ? week.end : week.latest_day
-  return `الترتيب الاسبوعي حتى اليوم ${shortDate(lastDay, 'ar-EG-u-nu-latn')}`
+  return `الترتيب الاسبوعي حتى يوم ${getArabicDay(lastDay)} ${shortDate(lastDay, 'ar-EG-u-nu-latn')}`
 }
 
 /**
