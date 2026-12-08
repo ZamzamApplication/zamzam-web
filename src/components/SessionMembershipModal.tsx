@@ -7,13 +7,19 @@ import { toggleCategorySelection, toggleStudentGroupSelection } from '@/lib/stud
 import { isSessionRosterStudent, studentStatusClass } from '@/lib/student-status'
 import { confirmAction } from '@/lib/ui-feedback'
 
-const MEMBERSHIP_TABS = [
-  { key: 'all', label: 'الكل', statuses: null },
-  { key: 'enrolled', label: 'مقيد وضيف', statuses: new Set(['مقيد', 'ضيف']) },
-  { key: 'not_enrolled', label: 'غير مقيد', statuses: new Set(['غير مقيد']) },
-] as const
+type TabKey = 'all' | 'enrolled' | 'not_enrolled'
 
-type TabKey = (typeof MEMBERSHIP_TABS)[number]['key']
+const MEMBERSHIP_TABS: Array<{ key: TabKey; label: string; statuses?: string[] }> = [
+  { key: 'all', label: 'الكل' },
+  { key: 'enrolled', label: 'مقيد', statuses: ['مقيد'] },
+  { key: 'not_enrolled', label: 'غير مقيد', statuses: ['غير مقيد'] },
+]
+
+// تبويب «الكل» هو مجموع حالات التبويبات الأخرى، فأي تبويب جديد تُضاف حالته يظهر طلابه فيه تلقائياً.
+const TAB_STATUSES = (() => {
+  const union = new Set(MEMBERSHIP_TABS.flatMap(tab => tab.statuses ?? []))
+  return Object.fromEntries(MEMBERSHIP_TABS.map(tab => [tab.key, new Set(tab.statuses ?? union)])) as Record<TabKey, Set<string>>
+})()
 
 export default function SessionMembershipModal({ sessionId, expectedVersion, initialStudentIds, onClose, onSaved }: {
   sessionId: number
@@ -42,9 +48,11 @@ export default function SessionMembershipModal({ sessionId, expectedVersion, ini
   }, [])
 
   const tabStudents = useMemo(() => {
-    const statuses = MEMBERSHIP_TABS.find(tab => tab.key === activeTab)?.statuses
-    return statuses ? students.filter(student => statuses.has(student.status)) : students
+    const statuses = TAB_STATUSES[activeTab]
+    return students.filter(student => statuses.has(student.status))
   }, [activeTab, students])
+
+  const rosterStudents = useMemo(() => students.filter(student => TAB_STATUSES.all.has(student.status)), [students])
 
   const groups = useMemo(() => {
     const grouped = new Map<string, StudentInfo[]>()
@@ -56,11 +64,11 @@ export default function SessionMembershipModal({ sessionId, expectedVersion, ini
   }, [tabStudents])
 
   const tabCounts = useMemo(() => Object.fromEntries(
-    MEMBERSHIP_TABS.map(({ key, statuses }) => [key, statuses ? students.filter(student => statuses.has(student.status)).length : students.length]),
+    MEMBERSHIP_TABS.map(tab => [tab.key, students.filter(student => TAB_STATUSES[tab.key].has(student.status)).length]),
   ) as Record<TabKey, number>, [students])
 
   const toggleCategory = (categoryId: number) => {
-    const next = toggleCategorySelection(selectedCategories, selected, categoryId, students)
+    const next = toggleCategorySelection(selectedCategories, selected, categoryId, rosterStudents)
     setSelectedCategories(next.categories)
     setSelected(next.students)
   }
@@ -81,7 +89,7 @@ export default function SessionMembershipModal({ sessionId, expectedVersion, ini
     }
   }
 
-  const allSelected = students.length > 0 && students.every(student => selected.has(student.id))
+  const allSelected = rosterStudents.length > 0 && rosterStudents.every(student => selected.has(student.id))
   const tabAllSelected = tabStudents.length > 0 && tabStudents.every(student => selected.has(student.id))
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" onClick={onClose}>
@@ -103,7 +111,7 @@ export default function SessionMembershipModal({ sessionId, expectedVersion, ini
           <span className="text-sm font-bold text-deep-800">المحددون ({selected.size})</span>
           <div className="flex gap-3">
             {activeTab !== 'all' && <button type="button" onClick={() => setSelected(current => toggleStudentGroupSelection(current, tabStudents.map(student => student.id)))} disabled={!tabStudents.length} className="text-xs font-semibold text-blue-700 disabled:opacity-40">{tabAllSelected ? 'إلغاء تبويب' : 'اختيار التبويب'}</button>}
-            <button type="button" onClick={() => setSelected(current => toggleStudentGroupSelection(current, students.map(student => student.id)))} disabled={!students.length} className="text-xs font-semibold text-blue-700 disabled:opacity-40">{allSelected ? 'إلغاء تحديد الكل' : 'تحديد الكل'}</button>
+            <button type="button" onClick={() => setSelected(current => toggleStudentGroupSelection(current, rosterStudents.map(student => student.id)))} disabled={!rosterStudents.length} className="text-xs font-semibold text-blue-700 disabled:opacity-40">{allSelected ? 'إلغاء تحديد الكل' : 'تحديد الكل'}</button>
           </div>
         </div>
         {loading ? <p className="py-6 text-center text-sm text-deep-500">جاري التحميل...</p>
