@@ -9,7 +9,6 @@ import ConfirmDialog from '@/components/ConfirmDialog'
 import RegistrationQr from '@/components/RegistrationQr'
 import ScrollableTable from '@/components/ScrollableTable'
 import CompetitionLeaderboard from '@/components/competitions/CompetitionLeaderboard'
-import CompetitionTitle from '@/components/competitions/CompetitionTitle'
 import StudentAvatar from '@/components/competitions/StudentAvatar'
 import CompetitionWhatsAppCard from '@/components/competitions/CompetitionWhatsAppCard'
 import StandingsExportDialog from '@/components/competitions/StandingsExportDialog'
@@ -159,7 +158,7 @@ export default function CompetitionWorkspace({ competitionId }: { competitionId:
         <div className="min-w-0">
           <span className="rounded-xl bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">{STATUS_LABELS[competition.status]}</span>
           <h1 className="mt-3 text-2xl font-extrabold text-deep-900 sm:text-3xl">
-            {tab === 'leaderboard' ? <CompetitionTitle>{competition.title}</CompetitionTitle> : competition.title}
+            {competition.title}
           </h1>
           <p className="mt-2 text-sm text-deep-500">{shortDate(competition.start_date)} ← {shortDate(competition.end_date)} · {arabicNumber(participants.length)} متسابق · {arabicNumber(competition.points_per_check)} نقطة لكل يوم{competition.completion_threshold ? ` · ⭐ عند ${arabicNumber(competition.completion_threshold)} نقطة` : ''}</p>
           {competition.description && <p className="mt-3 max-w-2xl whitespace-pre-wrap text-sm leading-7 text-deep-600">{competition.description}</p>}
